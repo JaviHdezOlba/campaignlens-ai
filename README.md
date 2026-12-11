@@ -87,7 +87,7 @@ for name, sql in DEMO_QUERIES.items():
 
 The policy allows a single `SELECT` from `campaigns` over the nine canonical columns. It accepts filters, grouping, aggregate filters, ordering and arithmetic. The function allowlist includes `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `NULLIF`, `COALESCE`, `ROUND`, `ABS`, `DATE_TRUNC` (day through year using approved units) and casts to a small set of date and numeric types. Use explicit columns or `COUNT(*)`. CTEs, subqueries, joins, set operations, window functions, qualified table names and external or administrative operations are rejected.
 
-The validator caps input at 8,192 characters and output at 1,000 rows. It retains smaller integer `LIMIT` values. Specify `ORDER BY` and tie-breakers when row order matters. Streamlit exposes the dashboard, while the SQL engine is available through the Python module.
+The validator caps input at 8,192 characters and output at 1,000 rows. It retains smaller nonnegative integer `LIMIT` values and rejects limits outside DuckDB's signed `BIGINT` range. Specify `ORDER BY` and tie-breakers when row order matters. Streamlit exposes the dashboard, while the SQL engine is available through the Python module.
 
 ## Structure
 
@@ -111,7 +111,8 @@ AGENTS.md                    Instructions for Codex
 ## Limitations, security, and privacy
 
 - DuckDB executes the validated AST's regenerated SQL on a fresh in-memory connection with only the canonical DataFrame registered. Configuration disables external access, implicit Python replacement scans, automatic extension installation and loading, and disk spill.
-- DuckDB and SQLGlot run inside the application process. The output cap limits returned rows, while a query may still scan or aggregate the full input. DuckDB's 256 MB memory setting applies to engine-managed memory and there is no query timeout. Process isolation and enforced runtime limits would be needed before offering public execution of untrusted SQL. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
+- DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
+- DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
 - F2A runs locally without credentials or network calls and the bundled dataset is synthetic. F2B question answering and evaluation, deployment, slides and the demonstration video are pending.
 
 ## TFM submission requirements and outstanding work

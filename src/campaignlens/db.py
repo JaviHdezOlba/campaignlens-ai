@@ -18,6 +18,7 @@ _DUCKDB_CONFIG = {
     "lock_configuration": "true",
     "temp_directory": "",
     "max_temp_directory_size": "0B",
+    "max_execution_time": "5000",
     "memory_limit": "256MB",
     "threads": "1",
     "ieee_floating_point_ops": "false",
@@ -51,5 +52,7 @@ def execute_query(frame: pd.DataFrame, sql: str) -> QueryResult:
             result = connection.execute(statements[0])
             columns = tuple(column[0] for column in result.description)
             return QueryResult(columns, tuple(result.fetchall()))
+    except duckdb.InterruptException:
+        raise QueryExecutionError("La consulta superó el tiempo máximo de ejecución en DuckDB.") from None
     except duckdb.Error:
         raise QueryExecutionError("DuckDB no pudo ejecutar la consulta sobre campaigns.") from None

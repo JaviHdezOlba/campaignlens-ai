@@ -3,9 +3,11 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import pandas as pd
 import pytest
 
+from campaignlens import db
 from campaignlens.data_loader import load_campaign_csv
 from campaignlens.db import QueryExecutionError, QueryResult, execute_query
 from campaignlens.demo_queries import DEMO_QUERIES
@@ -122,3 +124,19 @@ def test_enforces_maximum_rows_without_changing_smaller_limits(minimal_frame, li
 def test_wraps_engine_error_for_wrong_expression_types(minimal_frame):
     with pytest.raises(QueryExecutionError, match="DuckDB no pudo ejecutar"):
         execute_query(minimal_frame, "SELECT SUM(campaign) FROM campaigns")
+
+
+def test_duckdb_uses_a_five_second_execution_timeout():
+    with duckdb.connect(":memory:", config=db._DUCKDB_CONFIG) as connection:
+        assert connection.execute("SELECT current_setting('max_execution_time')").fetchone() == (5000,)
+
+
+def test_execute_query_reports_a_native_timeout(minimal_frame, monkeypatch):
+    frame = minimal_frame.loc[minimal_frame.index.repeat(250_000)].reset_index(drop=True)
+    terms = " + ".join(f"(impressions % {divisor})" for divisor in range(3, 83))
+    with monkeypatch.context() as config:
+        config.setitem(db._DUCKDB_CONFIG, "max_execution_time", "10")
+        with pytest.raises(QueryExecutionError, match="superó el tiempo máximo"):
+            execute_query(frame, f"SELECT SUM({terms}) FROM campaigns")
+
+    assert execute_query(minimal_frame, "SELECT COUNT(*) FROM campaigns").rows == ((2,),)

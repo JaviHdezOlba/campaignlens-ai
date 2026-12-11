@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from campaignlens.sql_validator import MAX_SQL_LENGTH, SQLValidationError, validate_sql
+from campaignlens.sql_validator import MAX_RESULT_ROWS, MAX_SQL_LENGTH, SQLValidationError, validate_sql
 
 
 @pytest.mark.parametrize(
@@ -99,3 +99,33 @@ def test_rejects_disallowed_select_forms(sql):
 def test_rejects_invalid_or_oversized_sql(sql):
     with pytest.raises(SQLValidationError):
         validate_sql(sql)
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "9223372036854775808",
+        "10000000000000000000",
+        pytest.param("9" * 5_000, id="5000-digits"),
+    ],
+)
+def test_rejects_limits_beyond_the_duckdb_bigint_range(literal):
+    with pytest.raises(SQLValidationError, match="supera el máximo entero"):
+        validate_sql(f"SELECT spend FROM campaigns LIMIT {literal}")
+
+
+@pytest.mark.parametrize("literal", ["'10'", "1.5", "1e10", "1e5000"])
+def test_rejects_limits_that_are_not_integer_literals(literal):
+    with pytest.raises(SQLValidationError, match="LIMIT debe ser un entero no negativo"):
+        validate_sql(f"SELECT spend FROM campaigns LIMIT {literal}")
+
+
+@pytest.mark.parametrize(
+    ("literal", "expected"),
+    [
+        ("9223372036854775807", MAX_RESULT_ROWS),
+        pytest.param("0" * 5_000 + "2", 2, id="leading-zeros"),
+    ],
+)
+def test_valid_integer_limits_are_normalized_and_capped(literal, expected):
+    assert validate_sql(f"SELECT spend FROM campaigns LIMIT {literal}").endswith(f" LIMIT {expected}")

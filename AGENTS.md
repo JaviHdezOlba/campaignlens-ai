@@ -12,7 +12,7 @@ Read `docs/SPEC.md` before implementing features. The official BIG school delive
 - Scope: Python monolith using Streamlit/Pandas. No login, RAG, autonomous agents, external campaign APIs, persistent database, or containerized infrastructure without justification.
 - Keep data analysis deterministic. KPI ratios are sums over sums; zero denominator -> `None` and `N/D` in UI.
 - Use only synthetic demo data. Do not copy company/client data or credentials into code, logs, tests, or Git.
-- In this starter, **LLM/SQL are not implemented**. Before F2, obtain approval and choose a current model/provider. F2 must validate structured SQL with AST allowlists and use DuckDB in memory; no arbitrary Python execution.
+- **F2A is implemented.** SQLGlot validates analytical SQL with AST allowlists and DuckDB executes it in memory. **F2B LLM integration is pending.** Before F2B, obtain approval and choose a current model/provider. Route model-generated SQL through the F2A validator and engine. Never execute arbitrary Python.
 - Never claim tests/deploy/LLM work without executing and verifying them.
 - Work on small increments, run tests before reporting. Preserve a clear list of modified files and risks.
 - Do not publish or deploy without explicit instruction.

@@ -10,6 +10,7 @@ from campaignlens.schema import REQUIRED_COLUMNS
 
 MAX_SQL_LENGTH = 8_192
 MAX_RESULT_ROWS = 1_000
+_MAX_LIMIT_VALUE = (1 << 63) - 1  # DuckDB LIMIT takes a signed BIGINT.
 
 _SELECT_CLAUSES = {
     "expressions", "from_", "distinct", "where", "group", "having", "order", "limit",
@@ -100,16 +101,26 @@ def _row_limit(query: exp.Select) -> int:
     limit = query.args.get("limit")
     if limit is None:
         return MAX_RESULT_ROWS
-    value = limit.expression
-    if (
-        type(limit) is not exp.Limit
-        or _has_extra_args(limit, {"expression"})
-        or type(value) is not exp.Literal
-        or not value.is_int
-        or int(value.this) < 0
-    ):
+
+    if type(limit) is not exp.Limit or _has_extra_args(limit, {"expression"}):
         raise SQLValidationError("LIMIT debe ser un entero no negativo.")
-    return min(MAX_RESULT_ROWS, int(value.this))
+
+    value = limit.expression
+    if type(value) is not exp.Literal or value.is_string:
+        raise SQLValidationError("LIMIT debe ser un entero no negativo.")
+
+    digits = value.this
+    if not isinstance(digits, str) or not digits.isascii() or not digits.isdecimal():
+        raise SQLValidationError("LIMIT debe ser un entero no negativo.")
+
+    digits = digits.lstrip("0") or "0"
+    if len(digits) > len(str(_MAX_LIMIT_VALUE)):
+        raise SQLValidationError("LIMIT supera el máximo entero admitido por DuckDB.")
+
+    count = int(digits)
+    if count > _MAX_LIMIT_VALUE:
+        raise SQLValidationError("LIMIT supera el máximo entero admitido por DuckDB.")
+    return min(MAX_RESULT_ROWS, count)
 
 
 def validate_sql(sql: str) -> str:
