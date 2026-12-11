@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import math
-
-import pandas as pd
 import pytest
 
 from campaignlens.metrics import calculate_kpis, safe_ratio
@@ -54,3 +51,10 @@ def test_zero_numerator_does_not_mean_undefined(minimal_frame):
 
 def test_kpis_are_numeric_or_none(minimal_frame):
     assert all(v is None or isinstance(v, (int, float)) for v in calculate_kpis(minimal_frame).values())
+
+
+def test_integer_totals_and_ratios_do_not_overflow_int64(minimal_frame):
+    frame = minimal_frame.assign(impressions=2**63 - 1, clicks=1, leads=2**63 - 1, conversions=1)
+    metrics = calculate_kpis(frame)
+    assert metrics["impressions"] == metrics["leads"] == 2 * (2**63 - 1)
+    assert metrics["ctr"] == metrics["lead_to_conversion_rate"] == 1 / (2**63 - 1)

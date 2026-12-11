@@ -3,8 +3,10 @@ from __future__ import annotations
 from io import BytesIO
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+from campaignlens import data_loader
 from campaignlens.data_loader import DatasetValidationError, get_data_quality_warnings, load_campaign_csv
 from campaignlens.schema import MAX_UPLOAD_BYTES, REQUIRED_COLUMNS
 
@@ -131,3 +133,49 @@ def test_extra_field_in_row_is_rejected(minimal_csv):
 def test_oversized_integer_rejected(minimal_csv):
     with pytest.raises(DatasetValidationError, match="impressions"):
         load_campaign_csv(replace_csv(minimal_csv, ",1000,100,", ",99999999999999999999,100,"))
+
+
+@pytest.mark.parametrize("value", ["9223372036854775808.0", "1.00000000000000001", "-1e-500"])
+def test_counts_reject_invalid_values_that_float_rounding_would_hide(minimal_csv, value):
+    with pytest.raises(DatasetValidationError, match="impressions.*2"):
+        load_campaign_csv(replace_csv(minimal_csv, ",1000,100,", f",{value},100,"))
+
+
+@pytest.mark.parametrize("value", ["9223372036854775807", "9223372036854775807.0", "9.223372036854775807e18"])
+def test_counts_preserve_the_signed_64_bit_maximum_with_mixed_notation(minimal_csv, value):
+    payload = replace_csv(minimal_csv, ",1000,100,", f",{value},100,")
+    payload = replace_csv(payload, ",100,1,", ",100.0,1,")
+    frame = load_campaign_csv(payload)
+    assert frame["impressions"].tolist() == [2**63 - 1, 100]
+
+
+def test_generic_stream_reads_at_most_the_limit_plus_one(monkeypatch):
+    monkeypatch.setattr(data_loader, "MAX_UPLOAD_BYTES", 32)
+
+    class Stream:
+        def read(self, size):
+            assert size == 33
+            return b"x" * size
+
+    with pytest.raises(DatasetValidationError, match="10 MB"):
+        load_campaign_csv(Stream())
+
+
+def test_valid_path_and_oversized_in_memory_upload(tmp_path, minimal_csv, monkeypatch):
+    path = tmp_path / "synthetic.csv"
+    path.write_bytes(minimal_csv)
+    assert len(load_campaign_csv(path)) == 2
+    with pytest.raises(DatasetValidationError, match="10 MB"):
+        monkeypatch.setattr(data_loader, "MAX_UPLOAD_BYTES", len(minimal_csv) - 1)
+        load_campaign_csv(BytesIO(minimal_csv))
+
+
+def test_parser_failure_keeps_untrusted_diagnostic_out_of_user_error(minimal_csv, monkeypatch):
+    def reject_parse(*args, **kwargs):
+        raise pd.errors.ParserError("synthetic-private-diagnostic")
+
+    monkeypatch.setattr(pd, "read_csv", reject_parse)
+    with pytest.raises(DatasetValidationError, match="no se puede interpretar") as exc:
+        load_campaign_csv(minimal_csv)
+    assert "synthetic-private-diagnostic" not in str(exc.value)
+    assert exc.value.__suppress_context__
