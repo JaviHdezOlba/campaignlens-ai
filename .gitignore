@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+# Secrets and runtime
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
