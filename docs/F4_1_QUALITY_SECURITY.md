@@ -11,14 +11,16 @@ Validación del 11 de diciembre de 2026 en la rama `feat/f4-1-quality`, sobre el
 | Ejecución y recursos | DuckDB abre una conexión en memoria por consulta, registra solo las columnas canónicas y bloquea la configuración. Aplica un plazo de 5 s, un hilo y un límite de memoria gestionada de 256 MB. Se comprobó la configuración efectiva que deshabilita el acceso externo, los escaneos implícitos de objetos Python, la carga e instalación automáticas de extensiones y el uso de almacenamiento temporal. Se añadió cobertura del rechazo de esquemas incompletos o duplicados antes de abrir DuckDB. |
 | CSV no confiable | Se conserva el máximo de 10 MiB. Se comprueba el tamaño antes de copiar o leer las entradas cuyo tamaño puede determinarse, se acota la lectura de archivos y flujos y se comprueba de nuevo el tamaño recibido. La validación conserva UTF-8, cabeceras, ancho de fila y tipos canónicos. Los errores del parser se presentan sin adjuntar los detalles internos. |
 | Exactitud de recuentos | Cada recuento debe ser un entero exacto entre 0 y 2⁶³−1. Se evita el redondeo durante la validación y se suman los recuentos de los KPI con enteros Python para evitar desbordamientos. Se conservan las fórmulas de los ratios. Las pruebas cubren precisión en los límites, sumas grandes y recuperación de Streamlit tras un CSV inválido, sin solicitudes al proveedor. |
+| Importes y agregados | La validación de `spend` y `revenue` comprueba el signo en el texto original. Rechaza tanto los subnormales negativos como importes más pequeños, por ejemplo `-1e-500`, que se convertirían en `-0.0`. Se rechazan los CSV cuyo total monetario desborda `float64`, incluidos casos en que el redondeo de la suma de Pandas oculta el desbordamiento. El mensaje de validación identifica la columna. |
+| Ratios y CPM | Los ratios no finitos se muestran como `N/D`. Si multiplicar la inversión por 1.000 desborda, el CPM reescala el denominador para recuperar el resultado cuando es representable. Se comprobó que los 14 KPI de los 840 registros de la demo coinciden exactamente con los de la versión anterior al ajuste. |
 
 ## Pruebas y análisis estático
 
 | Comprobación | Resultado |
 |---|---|
 | Línea base, Windows con Python 3.12.10 | 222 tests superados con advertencias tratadas como errores |
-| Suite completa, Windows con Python 3.12.10 | 236 tests superados en 17,38 s con advertencias tratadas como errores y cobertura de ramas |
-| Suite completa, Windows con Python 3.13.14 | 236 tests superados en 11,14 s con advertencias tratadas como errores en un entorno limpio |
+| Suite completa, Windows con Python 3.12.10 | 254 tests superados con advertencias tratadas como errores y cobertura de ramas |
+| Suite completa, Windows con Python 3.13.14 | 254 tests superados con advertencias tratadas como errores |
 | Ruff 0.17.7 | Sin incidencias. Se corrigieron un nombre de variable ambiguo y dos importaciones sin uso. |
 | actionlint 1.7.12 | Workflow validado localmente |
 | Benchmark F4 offline | 20/20 casos con proveedor simulado. 16/16 consultas analíticas y 4/4 rechazos correctos. Código de salida 0. |
@@ -27,7 +29,7 @@ Ruff comprueba errores sintácticos y de nombres, importaciones sin uso y tres r
 
 ### Cobertura
 
-Medida en Windows con Python 3.12.10, pytest-cov 7.1.0 y coverage.py 7.18.0 sobre `app.py` y `src/campaignlens`. Cobertura global combinada del **92,44 %**, con **94,68 %** de sentencias (1.121/1.184) y **86,62 %** de ramas (395/456). La cobertura por módulo combina sentencias y ramas.
+Medida en Windows con Python 3.12.10, pytest-cov 7.1.0 y coverage.py 7.18.0 sobre `app.py` y `src/campaignlens`. Cobertura global combinada del **92,63 %**, con **94,82 %** de sentencias (1.153/1.216) y **86,91 %** de ramas (405/466). La cobertura por módulo combina sentencias y ramas.
 
 | Módulo | Cobertura |
 |---|---:|
@@ -39,7 +41,7 @@ Medida en Windows con Python 3.12.10, pytest-cov 7.1.0 y coverage.py 7.18.0 sobr
 | `benchmark_compare.py` | 88,17 % |
 | `benchmark_oracle.py` | 100 % |
 | `charts.py` | 92,68 % |
-| `data_loader.py` | 92,55 % |
+| `data_loader.py` | 93,72 % |
 | `db.py` | 93,94 % |
 | `demo_queries.py` | 100 % |
 | `explanations.py` | 92,86 % |
@@ -72,6 +74,7 @@ La segunda pasada sobre los 56 paquetes devolvió código 0 y no encontró vulne
 
 - SQLGlot y DuckDB comparten el proceso de Streamlit. El límite de 256 MB cubre la memoria gestionada por DuckDB. La carga del CSV, su representación en memoria, la validación SQL y la entrega del resultado quedan fuera del plazo de ejecución. Una consulta puede recorrer todos los registros antes de devolver una salida limitada. [Guía de seguridad de DuckDB](https://duckdb.org/docs/2.0/operations_manual/securing_duckdb/overview)
 - El límite de tamaño CSV se aplica por archivo. El navegador y Streamlit pueden haber almacenado ya el archivo antes de la validación. La decodificación y el análisis pueden usar más memoria que el tamaño en disco. No se midió el rendimiento con múltiples usuarios simultáneos.
+- Los importes se siguen almacenando en `float64`. Los subnormales positivos representables se conservan. Los positivos por debajo del rango representable pueden redondearse a cero y las operaciones siguen sujetas al redondeo binario.
 - Una pregunta introducida por el usuario llega a OpenAI. Conviene evitar datos sensibles incluso con `store=False`. El escaneo local por patrones cubre los archivos versionados de la revisión. El historial Git y los secretos o la configuración del repositorio remoto quedaron fuera del alcance.
 - La auditoría de paquetes depende de los avisos publicados a la fecha y de las versiones del entorno medido. No cubre el sistema operativo ni demuestra la ausencia de vulnerabilidades desconocidas. El benchmark offline verifica la integración local con respuestas simuladas.
 
@@ -112,4 +115,6 @@ python -m venv .pytest_cache/f4-1-audit
 
 El [workflow de CI](../.github/workflows/ci.yml) responde a `push` sobre `main` y `pull_request` con destino a `main`. Ejecuta dos trabajos independientes en Ubuntu con Python 3.12 y 3.13. Cada trabajo instala el extra `dev` desde `pyproject.toml`, muestra las incidencias de Ruff y publica en el log los resultados de Pytest con cobertura por módulo. Pytest se ejecuta aunque falle Ruff si la instalación terminó correctamente.
 
-El token de GitHub solo tiene permiso de lectura del contenido y sus credenciales no se conservan en Git. Las acciones están fijadas a commits. El workflow deja `OPENAI_API_KEY` vacía y no invoca el benchmark live. La primera ejecución en runners de GitHub se verificará cuando la rama se publique y el flujo se active. [Guía de GitHub Actions para Python](https://docs.github.com/en/actions/tutorials/build-and-test-code/python)
+El token de GitHub solo tiene permiso de lectura del contenido y sus credenciales no se conservan en Git. Las acciones están fijadas a commits. El workflow deja `OPENAI_API_KEY` vacía y no invoca el benchmark live. [Guía de GitHub Actions para Python](https://docs.github.com/en/actions/tutorials/build-and-test-code/python)
+
+La pull request #1 superó los dos trabajos de GitHub Actions en Ubuntu, con Python 3.12 y 3.13. En ambos pasaron Ruff y Pytest. La ejecución corresponde al commit `65903d5ca53ecfd44eb54d15aac9b844eb5edf91`. [PR #1](https://github.com/JaviHdezOlba/campaignlens-ai/pull/1) · [Ejecución de CI](https://github.com/JaviHdezOlba/campaignlens-ai/actions/runs/48860985324)
