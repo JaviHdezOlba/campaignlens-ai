@@ -2,7 +2,7 @@
 
 **TFM · Máster en Desarrollo con IA E.3 · BIG school**
 
-Prototype web app for **descriptive analytics of digital advertising campaigns**. It accepts a canonical CSV, computes aggregate KPIs and displays a dashboard. F2A provides the local SQL engine. F2B turns Spanish questions into restricted SQL with OpenAI and shows the results calculated by DuckDB. F2B has been tested with a simulated provider. A live API check is pending.
+Web app for **descriptive analytics of digital advertising campaigns**. Load a canonical CSV or the reproducible synthetic demo, review 14 aggregate KPIs and ask questions in Spanish. F2A validates and runs SQL locally. F2B generates SQL with OpenAI. F3 adds Spanish result formatting, local explanations and charts for compatible results.
 
 ## Functions currently included
 
@@ -13,6 +13,7 @@ Prototype web app for **descriptive analytics of digital advertising campaigns**
 - Show a dashboard with aggregate KPIs and two Plotly charts. No real client data is included.
 - Execute restricted analytical SQL over a validated DataFrame using DuckDB in memory and SQLGlot for structural validation.
 - Ask a question in Spanish and inspect the resulting table and generated SQL. The dashboard works without an API key.
+- Move between the uploaded CSV and the synthetic demo. The analysis tab presents the latest matching result, complete with the question that was run.
 
 ## Technologies
 
@@ -94,7 +95,7 @@ The validator caps input at 8,192 characters and output at 1,000 rows. It retain
 
 Set `OPENAI_API_KEY` in the environment of the process that starts Streamlit. The optional `OPENAI_MODEL` variable defaults to `gpt-6.2-sol`. Select a model that supports Responses and Structured Outputs. Use a valid OpenAI API key with access to that model and available quota. [OpenAI model capabilities](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
 
-For a later live check in Windows PowerShell, read the key without leaving its value in shell command history.
+In Windows PowerShell, read the key without leaving its value in shell command history.
 
 ```powershell
 $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
@@ -112,7 +113,17 @@ Load the synthetic demo, select an example or type a question, and click **«Eje
 
 The app validates a Pydantic contract for `sql` and `out_of_scope` responses. It treats refusals, incomplete responses, invalid output and provider errors as controlled failures. The tests simulate OpenAI transport and check execution on local data. They do not measure live-model accuracy. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)
 
+F2B passed five live integration checks on the synthetic demo. They covered highest campaign spend, best channel CTR, January 2026 spend, best channel ROAS and an out-of-scope prediction question. These checks cover representative flows. Formal evaluation is scheduled for F4.
+
 Questions are limited to 500 characters. The request has a 2,048 output-token budget, a 15-second SDK network timeout and at most one SDK retry on eligible errors. DuckDB's five-second execution deadline applies separately. Live API use can incur charges, including work repeated on a retry.
+
+## F3 results and dashboard
+
+- **Datos** shows the active source, row and dimension counts and date range. **Resumen** groups the existing 14 KPIs, shows the two investment charts and gives access to the validated source rows.
+- **Consultas con IA** puts the explanation and table first, then any chart and the generated SQL. The result is associated with the submitted question and a fingerprint of the active source. Changing the dataset clears it. Editing the question hides a result for another question. Results stay in the current Streamlit session across ordinary reruns.
+- Metrics are formatted in Spanish when their SQL expression matches a supported definition, for example `5,71 %`, `4,01x` and `59.450,79 €`. Aliases stay visible. Unrecognized expressions use generic formatting. **Ver valores originales** shows the unrounded DuckDB values and ISO dates.
+- Brief deterministic explanations cover clearly identified rankings and single spend or revenue totals, with separate messages for empty results and out-of-scope questions. Other successful results receive a neutral message. Explanations use the returned rows and SQL structure and run locally.
+- Automatic Plotly charts show bars for a category and a numeric measure, or lines for a date and a numeric measure. Charts require at least two defined values and distinct dimension values. The bar chart is capped at 30 categories for readability. Ambiguous shapes and integers beyond exact browser precision stay in the table.
 
 ## Structure
 
@@ -127,6 +138,8 @@ src/campaignlens/sql_validator.py SQLGlot query policy and row limit
 src/campaignlens/demo_queries.py Five reproducible analytical queries
 src/campaignlens/llm_client.py OpenAI Responses request and structured result validation
 src/campaignlens/analysis.py  Natural-language analysis through the F2A executor
+src/campaignlens/presentation.py Spanish formatting and SQL projection metadata
+src/campaignlens/explanations.py Deterministic result summaries
 data/demo_campaigns.csv      Synthetic dataset
 scripts_generate_demo.py     Fixed-seed generator
 tests/                      Unit tests
@@ -141,7 +154,7 @@ AGENTS.md                    Instructions for Codex
 - DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
 - DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
 - OpenAI receives the question and static schema, metric definitions and SQL instructions. The CSV, original rows and query results stay local. The request sets `store=false`. Keep the key out of GitHub and avoid including sensitive data in a question. `.env.example` documents the variables and the app reads the process environment.
-- Live-model SQL accuracy and access with the configured API key remain to be evaluated. Narrative explanations belong to F3. Deployment, slides and the demonstration video are pending.
+- The F2B live checks covered five cases. SQL accuracy across a fixed question set remains to be measured in F4. Deployment, slides and the demonstration video are pending.
 
 ## TFM submission requirements and outstanding work
 

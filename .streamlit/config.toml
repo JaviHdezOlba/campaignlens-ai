@@ -3,3 +3,9 @@ maxUploadSize = 10
 
 [theme]
 base = "light"
+primaryColor = "#155E75"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F6F8"
+textColor = "#122435"
+font = "sans serif"
+baseRadius = "medium"

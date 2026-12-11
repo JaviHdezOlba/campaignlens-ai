@@ -1,0 +1,225 @@
+"""Localize SQL results without changing the values returned by DuckDB."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from functools import partial
+from math import isfinite
+
+import pandas as pd
+import sqlglot
+from sqlglot import exp
+from sqlglot.errors import SqlglotError
+
+from campaignlens.analysis import AnalysisResult
+
+
+@dataclass(frozen=True)
+class Measure:
+    label: str
+    kind: str
+    unit: str = ""
+
+
+METRICS = {
+    "spend": Measure("Inversión", "money", "€"),
+    "revenue": Measure("Ingresos", "money", "€"),
+    "impressions": Measure("Impresiones", "number"),
+    "clicks": Measure("Clics", "number"),
+    "leads": Measure("Leads", "number"),
+    "conversions": Measure("Conversiones", "number"),
+    "ctr": Measure("CTR", "fraction", "%"),
+    "cpc": Measure("Coste por clic", "money", "€/clic"),
+    "cpm": Measure("Coste por mil impresiones", "money", "€/mil impresiones"),
+    "cpl": Measure("Coste por lead", "money", "€/lead"),
+    "cpa": Measure("Coste por conversión", "money", "€/conversión"),
+    "click_to_lead_rate": Measure("Clic a lead", "fraction", "%"),
+    "lead_to_conversion_rate": Measure("Lead a conversión", "fraction", "%"),
+    "roas": Measure("ROAS", "ratio", "x"),
+}
+_DIMENSIONS = {
+    "campaign": Measure("Campaña", "category"),
+    "channel": Measure("Canal", "category"),
+    "date": Measure("Fecha", "date"),
+}
+_PERIODS = {
+    "day": Measure("Día", "date"),
+    "week": Measure("Inicio de la semana", "date"),
+    "month": Measure("Mes", "month"),
+    "quarter": Measure("Trimestre", "quarter"),
+    "year": Measure("Año", "year"),
+}
+_RATIOS = {
+    ("clicks", "impressions", 1): "ctr",
+    ("spend", "clicks", 1): "cpc",
+    ("spend", "impressions", 1000): "cpm",
+    ("spend", "leads", 1): "cpl",
+    ("spend", "conversions", 1): "cpa",
+    ("leads", "clicks", 1): "click_to_lead_rate",
+    ("conversions", "leads", 1): "lead_to_conversion_rate",
+    ("revenue", "spend", 1): "roas",
+}
+
+
+@dataclass(frozen=True)
+class ResultView:
+    result: AnalysisResult
+    query: exp.Select | None
+    measures: tuple[Measure | None, ...]
+
+
+def is_numeric(value: object) -> bool:
+    if isinstance(value, Decimal):
+        return value.is_finite()
+    return type(value) is int or (type(value) is float and isfinite(value))
+
+
+def format_value(value: object, measure: Measure | None = None) -> str:
+    """Return Spanish display text for a result cell or KPI."""
+    kind = measure.kind if measure else ""
+    if value is None or (isinstance(value, (float, Decimal)) and not is_numeric(value)):
+        return "N/D"
+    if isinstance(value, date):
+        if kind == "month":
+            return value.strftime("%m/%Y")
+        if kind == "quarter":
+            return f"T{(value.month - 1) // 3 + 1} {value.year}"
+        if kind == "year":
+            return str(value.year)
+        if isinstance(value, datetime) and value.time() != datetime.min.time():
+            return f"{value:%d/%m/%Y} {value.timetz().isoformat()}"
+        return value.strftime("%d/%m/%Y")
+    if type(value) is bool:
+        return "Sí" if value else "No"
+    if not is_numeric(value):
+        return str(value)
+    if kind == "fraction":
+        value *= 100
+    precision = ",.2f" if kind in {"money", "fraction", "percent", "ratio"} else ","
+    number = format(value, precision).translate(str.maketrans(",.", ".,"))
+    if kind == "ratio":
+        return f"{number}x"
+    return f"{number} {measure.unit}" if measure and measure.unit else number
+
+
+def unwrap_parentheses(node: exp.Expr) -> exp.Expr:
+    while isinstance(node, exp.Paren):
+        node = node.this
+    return node
+
+
+def projection_value(node: exp.Expr) -> exp.Expr:
+    if isinstance(node, exp.Alias):
+        node = node.this
+    return unwrap_parentheses(node)
+
+
+def _column_name(node: exp.Expr) -> str:
+    node = unwrap_parentheses(node)
+    return node.name.lower() if isinstance(node, exp.Column) else ""
+
+
+def _sum_column(node: exp.Expr) -> str:
+    node = unwrap_parentheses(node)
+    return _column_name(node.this) if isinstance(node, exp.Sum) else ""
+
+
+def _scale(node: exp.Expr) -> tuple[int, exp.Expr]:
+    node = unwrap_parentheses(node)
+    if isinstance(node, exp.Mul):
+        for token, operand in ((node.this, node.expression), (node.expression, node.this)):
+            if isinstance(token, exp.Literal) and token.is_number:
+                # Only the contract's percent and per-thousand scale factors are supported.
+                factor = {"100": 100, "100.0": 100, "1000": 1000, "1000.0": 1000}.get(token.this)
+                if factor is not None:
+                    return factor, unwrap_parentheses(operand)
+    return 1, node
+
+
+def _measure(node: exp.Expr) -> Measure | None:
+    node = projection_value(node)
+    while isinstance(node, exp.Round):
+        node = unwrap_parentheses(node.this)
+    if isinstance(node, exp.Column):
+        name = _column_name(node)
+        return METRICS.get(name) or _DIMENSIONS.get(name)
+    if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max)):
+        name = _column_name(node.this)
+        return METRICS.get(name) or (_DIMENSIONS["date"] if name == "date" else None)
+    if isinstance(node, exp.Count):
+        return Measure("Recuento", "number")
+    if isinstance(node, exp.Cast) and node.to.this == exp.DataType.Type.DATE:
+        node = unwrap_parentheses(node.this)
+        if _column_name(node) == "date":
+            return _DIMENSIONS["date"]
+    if isinstance(node, exp.TimestampTrunc) and _column_name(node.this) == "date":
+        return _PERIODS.get(node.text("unit").lower())
+
+    scale, division = _scale(node)
+    if not isinstance(division, exp.Div):
+        return None
+    inner_scale, numerator = _scale(division.this)
+    denominator = unwrap_parentheses(division.expression)
+    if isinstance(denominator, exp.Nullif):
+        zero = denominator.expression
+        if not isinstance(zero, exp.Literal) or not zero.is_number or zero.this not in {"0", "0.0"}:
+            return None
+        denominator = denominator.this
+    columns = (_sum_column(numerator), _sum_column(denominator))
+    factor = scale * inner_scale
+    metric = METRICS.get(_RATIOS.get((*columns, factor), ""))
+    if factor == 100:
+        base = METRICS.get(_RATIOS.get((*columns, 1), ""))
+        if base and base.kind == "fraction":
+            return Measure(base.label, "percent", "%")
+    return metric
+
+
+def present_result(result: AnalysisResult) -> ResultView:
+    """Identify metric definitions from simple projections, independently of aliases."""
+    if result.sql and result.status in {"success", "empty"}:
+        try:
+            query = sqlglot.parse_one(result.sql, read="duckdb")
+        except (SqlglotError, RecursionError):
+            query = None
+        if isinstance(query, exp.Select) and len(query.expressions) == len(result.columns):
+            return ResultView(result, query, tuple(map(_measure, query.expressions)))
+    return ResultView(result, None, (None,) * len(result.columns))
+
+
+def _original_value(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
+def result_table(view: ResultView, *, original: bool = False):
+    """Build a display table while retaining the exact SQL columns and rows in the result."""
+    fields = view.result.columns
+    if len(set(fields)) != len(fields):
+        fields = tuple(f"{name} ({index})" for index, name in enumerate(fields, 1))
+    if original:
+        return pd.DataFrame(
+            [tuple(map(_original_value, row)) for row in view.result.rows], columns=fields, dtype=object,
+        )
+
+    table = pd.DataFrame(view.result.rows, columns=fields, dtype=object)
+    formatters = {}
+    for name, measure in zip(fields, view.measures):
+        values = table[name]
+        # Arrow and the browser cannot safely carry every DuckDB HUGEINT as a number.
+        if any(type(value) is int and abs(value) >= 2**53 for value in values):
+            table[name] = values.map(partial(format_value, measure=measure))
+        else:
+            formatters[name] = partial(format_value, measure=measure)
+
+    # Streamlit applies a cell cap to Styler. Wide results can use a display-only copy.
+    if table.size > pd.options.styler.render.max_elements:
+        for name, formatter in formatters.items():
+            table[name] = table[name].map(formatter)
+        return table
+    return table.style.format(formatters, na_rep="N/D")
