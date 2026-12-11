@@ -9,9 +9,11 @@ description = "TFM: analytics dashboard for marketing campaigns, with future gua
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
 dependencies = [
+    "duckdb==2.0.1",
     "numpy>=1.26,<3",
     "pandas>=2.2,<4",
     "plotly>=5.20,<7",
+    "sqlglot==30.40.0",
     "streamlit>=1.40,<3",
 ]
 

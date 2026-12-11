@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from campaignlens.data_loader import load_campaign_csv
+from campaignlens.db import QueryExecutionError, QueryResult, execute_query
+from campaignlens.demo_queries import DEMO_QUERIES
+from campaignlens.sql_validator import MAX_RESULT_ROWS
+
+
+@pytest.fixture(scope="module")
+def demo_frame():
+    return load_campaign_csv(Path(__file__).resolve().parents[1] / "data" / "demo_campaigns.csv")
+
+
+def test_demo_top_campaign_matches_pandas(demo_frame):
+    totals = demo_frame.groupby("campaign")["spend"].sum()
+    result = execute_query(demo_frame, DEMO_QUERIES["mayor_inversion"])
+
+    assert result.columns == ("campaign", "total_spend")
+    assert len(result.rows) == 1
+    campaign, spend = result.rows[0]
+    assert campaign == totals.idxmax()
+    assert spend == pytest.approx(totals.max())
+
+
+@pytest.mark.parametrize(
+    ("example", "numerator", "denominator", "metric"),
+    [
+        ("mejor_ctr", "clicks", "impressions", "ctr"),
+        ("mayor_roas", "revenue", "spend", "roas"),
+    ],
+)
+def test_demo_top_channel_matches_pandas(demo_frame, example, numerator, denominator, metric):
+    totals = demo_frame.groupby("channel")[[numerator, denominator]].sum()
+    ratios = (totals[numerator] / totals[denominator]).dropna()
+    result = execute_query(demo_frame, DEMO_QUERIES[example])
+
+    assert result.columns == ("channel", metric)
+    assert len(result.rows) == 1
+    channel, value = result.rows[0]
+    assert channel == ratios.idxmax()
+    assert value == pytest.approx(ratios.max())
+
+
+def test_demo_cpl_by_campaign_matches_pandas(demo_frame):
+    totals = demo_frame.groupby("campaign")[["spend", "leads"]].sum()
+    result = execute_query(demo_frame, DEMO_QUERIES["cpl_por_campana"])
+
+    assert result.columns == ("campaign", "cpl")
+    assert [campaign for campaign, _ in result.rows] == totals.index.tolist()
+    assert [value for _, value in result.rows] == pytest.approx(totals["spend"] / totals["leads"])
+
+
+def test_demo_monthly_spend_matches_pandas(demo_frame):
+    months = demo_frame["date"].dt.to_period("M")
+    totals = demo_frame.groupby(months)["spend"].sum()
+    result = execute_query(demo_frame, DEMO_QUERIES["inversion_por_mes"])
+
+    assert result.columns == ("month", "total_spend")
+    assert [month for month, _ in result.rows] == [
+        date(period.year, period.month, 1) for period in totals.index
+    ]
+    assert [value for _, value in result.rows] == pytest.approx(totals.tolist())
+
+
+def test_fixture_uses_ratio_of_sums(minimal_frame):
+    result = execute_query(minimal_frame, DEMO_QUERIES["mejor_ctr"])
+    assert result.rows == (("Search", pytest.approx(101 / 1100)),)
+    assert result.rows[0][1] != pytest.approx((100 / 1000 + 1 / 100) / 2)
+
+
+def test_tied_rankings_use_channel_name(minimal_frame):
+    tied = pd.concat([minimal_frame, minimal_frame.assign(channel="Display")])
+    assert execute_query(tied, DEMO_QUERIES["mejor_ctr"]).rows[0][0] == "Display"
+
+
+def test_zero_denominators_return_none_or_exclude_undefined_rankings(minimal_frame):
+    frame = minimal_frame.assign(impressions=0, spend=0, leads=0, clicks=0)
+    assert execute_query(frame, DEMO_QUERIES["mejor_ctr"]).rows == ()
+    assert execute_query(frame, DEMO_QUERIES["mayor_roas"]).rows == ()
+    assert execute_query(frame, DEMO_QUERIES["cpl_por_campana"]).rows == (("Brand", None),)
+    sql = "SELECT SUM(revenue) / SUM(spend) AS undefined, SUM(clicks) / 1 AS zero FROM campaigns"
+    assert execute_query(frame, sql) == QueryResult(("undefined", "zero"), ((None, 0.0),))
+
+
+def test_empty_result_keeps_columns_and_empty_aggregate_keeps_null(minimal_frame):
+    filtered = "FROM campaigns WHERE campaign = 'unknown'"
+    assert execute_query(
+        minimal_frame, f"SELECT campaign, spend {filtered}"
+    ) == QueryResult(("campaign", "spend"), ())
+    assert execute_query(
+        minimal_frame, f"SELECT COUNT(*) AS rows_found, SUM(spend) AS total {filtered}"
+    ) == QueryResult(("rows_found", "total"), ((0, None),))
+
+
+def test_valid_syntax_with_table_alias_date_filter_and_comment(minimal_frame):
+    sql = """
+        SELECT c.spend, 'sql; text' AS label
+        FROM "Campaigns" AS c
+        WHERE c.date > DATE '2026-01-01'
+        ORDER BY c.spend; -- a trailing comment
+    """
+    assert execute_query(minimal_frame, sql) == QueryResult(("spend", "label"), ((50.0, "sql; text"),))
+
+
+@pytest.mark.parametrize(
+    ("limit", "expected"),
+    [("", MAX_RESULT_ROWS), ("LIMIT 999999", MAX_RESULT_ROWS), ("LIMIT 2", 2), ("LIMIT 0", 0)],
+)
+def test_enforces_maximum_rows_without_changing_smaller_limits(minimal_frame, limit, expected):
+    frame = pd.concat([minimal_frame] * (MAX_RESULT_ROWS // len(minimal_frame) + 1))
+    result = execute_query(frame, f"SELECT spend FROM campaigns ORDER BY spend {limit}")
+
+    assert len(result.rows) == expected
+
+
+def test_wraps_engine_error_for_wrong_expression_types(minimal_frame):
+    with pytest.raises(QueryExecutionError, match="DuckDB no pudo ejecutar"):
+        execute_query(minimal_frame, "SELECT SUM(campaign) FROM campaigns")

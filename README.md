@@ -2,9 +2,7 @@
 
 **TFM · Máster en Desarrollo con IA E.3 · BIG school**
 
-Prototype web app for **descriptive analytics of digital advertising campaigns**. It accepts a canonical CSV, computes aggregated campaign KPIs deterministically and displays an exploratory dashboard. A guarded LLM → SQL → DuckDB natural-language query service is planned for F2; **it is not implemented yet**.
-
-> Status (starter package, December 2026): F0 and local F1 implementation prepared. Core data/metric tests run in the preparation environment. A full Streamlit browser smoke test is still required on the user's machine before accepting the UI.
+Prototype web app for **descriptive analytics of digital advertising campaigns**. It accepts a canonical CSV, computes aggregate KPIs and displays a dashboard. F2A adds a local SQL engine callable from Python. Natural-language questions and LLM integration are planned for F2B.
 
 ## Functions currently included
 
@@ -13,10 +11,11 @@ Prototype web app for **descriptive analytics of digital advertising campaigns**
 - Warn (without rejecting) when clicks > impressions or conversions > leads.
 - Calculate impressions, clicks, spend, leads, conversions, revenue, CTR, CPC, CPM, CPL, CPA, click-to-lead rate, lead-to-conversion rate and ROAS from **ratios of sums**.
 - Show a dashboard with aggregate KPIs and two Plotly charts. No real client data is included.
+- Execute restricted analytical SQL over a validated DataFrame using DuckDB in memory and SQLGlot for structural validation.
 
 ## Technologies
 
-Python 3.11–3.14; Streamlit; Pandas; Plotly; Pytest. Intended F2 technologies: configurable LLM API, SQLGlot, DuckDB.
+Python 3.11–3.14, Streamlit, Pandas, Plotly, DuckDB, SQLGlot and Pytest.
 
 ## Setup
 
@@ -57,9 +56,38 @@ UTF-8, comma delimiter, decimal dot, one record per date/campaign/channel; nine 
 | `impressions`, `clicks`, `leads`, `conversions` | Nonnegative integer |
 | `spend`, `revenue` | Nonnegative EUR amount |
 
-Additional CSV fields are accepted but discarded for F1. Invalid required records are rejected with column and line information. Aggregated ratios with zero denominator are not defined (`N/D`).
+Additional CSV fields are accepted and discarded before analysis. Invalid required records are rejected with column and line information. Ratios with a zero denominator are displayed as `N/D` in the dashboard and returned as `None` by the SQL module.
 
 **Metrics:** CTR = clicks/impressions; CPC = spend/clicks; CPM = 1,000·spend/impressions; CPL = spend/leads; CPA = spend/conversions; click→lead = leads/clicks; lead→conversion = conversions/leads; ROAS = revenue/spend. Each uses **sum over sum**, not mean of row-level ratios. All financial figures assume EUR.
+
+## F2A SQL engine
+
+Run the five [example queries](src/campaignlens/demo_queries.py) in a Python shell started from the repository root after installation.
+
+```python
+from campaignlens.data_loader import load_campaign_csv
+from campaignlens.db import execute_query
+from campaignlens.demo_queries import DEMO_QUERIES
+
+frame = load_campaign_csv("data/demo_campaigns.csv")
+for name, sql in DEMO_QUERIES.items():
+    result = execute_query(frame, sql)
+    print(name, result.columns, result.rows)
+```
+
+| Example | Expected result on the bundled 840 rows |
+|---|---|
+| Highest campaign spend | Brand - Search, €59,450.79 |
+| Best channel CTR | Search, 5.7139% (the SQL result is a fraction) |
+| CPL by campaign | Eight campaigns, including €9.29 for Brand - Search |
+| Monthly spend | Eleven months, including €21,611.85 in January 2026 |
+| Highest channel ROAS | Search, 4.0105× |
+
+`execute_query` returns column names and rows, including column names for empty results. SQL `NULL` becomes Python `None`. Use `NULLIF(SUM(denominator), 0)` in ratios of sums to express how undefined ratios should be handled. The ranking examples exclude groups with a zero denominator. Invalid queries raise `SQLValidationError`. DuckDB execution failures raise `QueryExecutionError`.
+
+The policy allows a single `SELECT` from `campaigns` over the nine canonical columns. It accepts filters, grouping, aggregate filters, ordering and arithmetic. The function allowlist includes `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `NULLIF`, `COALESCE`, `ROUND`, `ABS`, `DATE_TRUNC` (day through year using approved units) and casts to a small set of date and numeric types. Use explicit columns or `COUNT(*)`. CTEs, subqueries, joins, set operations, window functions, qualified table names and external or administrative operations are rejected.
+
+The validator caps input at 8,192 characters and output at 1,000 rows. It retains smaller integer `LIMIT` values. Specify `ORDER BY` and tie-breakers when row order matters. Streamlit exposes the dashboard, while the SQL engine is available through the Python module.
 
 ## Structure
 
@@ -69,6 +97,9 @@ src/campaignlens/schema.py   Canonical CSV schema
 src/campaignlens/data_loader.py CSV validation and quality warnings
 src/campaignlens/metrics.py  KPI functions
 src/campaignlens/charts.py   Deterministic charts
+src/campaignlens/db.py       In-memory SQL execution
+src/campaignlens/sql_validator.py SQLGlot query policy and row limit
+src/campaignlens/demo_queries.py Five reproducible analytical queries
 data/demo_campaigns.csv      Synthetic dataset
 scripts_generate_demo.py     Fixed-seed generator
 tests/                      Unit tests
@@ -79,18 +110,17 @@ AGENTS.md                    Instructions for Codex
 
 ## Limitations, security, and privacy
 
-- **Not a completed TFM.** AI question answering, protected SQL execution, evaluation benchmark, deployed demo, slides and demonstration video are outstanding.
-- No login or credential is needed in F0/F1. No persistence or sending dataset rows to third parties is implemented.
-- Prefer public GitHub for the submission. Use no confidential user/client dataset in a public deployment.
-- Future F2 LLM integration must protect secrets and restrict generated SQL structurally before execution; using SQLGlot alone does not provide complete isolation.
+- DuckDB executes the validated AST's regenerated SQL on a fresh in-memory connection with only the canonical DataFrame registered. Configuration disables external access, implicit Python replacement scans, automatic extension installation and loading, and disk spill.
+- DuckDB and SQLGlot run inside the application process. The output cap limits returned rows, while a query may still scan or aggregate the full input. DuckDB's 256 MB memory setting applies to engine-managed memory and there is no query timeout. Process isolation and enforced runtime limits would be needed before offering public execution of untrusted SQL. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
+- F2A runs locally without credentials or network calls and the bundled dataset is synthetic. F2B question answering and evaluation, deployment, slides and the demonstration video are pending.
 
 ## TFM submission requirements and outstanding work
 
 BIG school requires detailed README, GitHub repository (public unless justified), presentation slides and a recorded explanation **with screen capture**. A working deployment is recommended, not strictly imposed in the supplied document. Include links for GitHub, slides, video and optional deployment in this README and the submission form. Login test credentials are needed only if login is added (not planned). The supplied PDF states 20 July 2026; verify the deadline for the actual cohort.
 
-## Project links (pending)
+## Project links
 
-- GitHub repository: _pending publication_
+- GitHub repository: [CampaignLens AI](https://github.com/JaviHdezOlba/campaignlens-ai)
 - Running demo: _pending deployment_
 - Presentation slides: _pending_
 - Video with screen capture: _pending_

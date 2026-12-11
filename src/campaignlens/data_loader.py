@@ -95,8 +95,7 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
     if frame.empty:
         raise DatasetValidationError("El CSV no contiene filas de datos.")
     # Extra columns are accepted by the contract but not exposed downstream.
-    frame = frame.loc[:, list(REQUIRED_COLUMNS)].copy()
-    frame.reset_index(drop=True, inplace=True)
+    frame = frame.loc[:, list(REQUIRED_COLUMNS)].reset_index(drop=True)
 
     for col in TEXT_COLUMNS:
         invalid = frame[col].str.strip().eq("")
