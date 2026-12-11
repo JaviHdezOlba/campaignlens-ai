@@ -113,7 +113,7 @@ Load the synthetic demo, select an example or type a question, and click **«Eje
 
 The app validates a Pydantic contract for `sql` and `out_of_scope` responses. It treats refusals, incomplete responses, invalid output and provider errors as controlled failures. The tests simulate OpenAI transport and check execution on local data. They do not measure live-model accuracy. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)
 
-F2B passed five live integration checks on the synthetic demo. They covered highest campaign spend, best channel CTR, January 2026 spend, best channel ROAS and an out-of-scope prediction question. These checks cover representative flows. Formal evaluation is scheduled for F4.
+F2B passed five live integration checks on the synthetic demo. They covered highest campaign spend, best channel CTR, January 2026 spend, best channel ROAS and an out-of-scope prediction question. These checks cover representative flows. The fixed-protocol evaluation is documented in F4.
 
 Questions are limited to 500 characters. The request has a 2,048 output-token budget, a 15-second SDK network timeout and at most one SDK retry on eligible errors. DuckDB's five-second execution deadline applies separately. Live API use can incur charges, including work repeated on a retry.
 
@@ -127,7 +127,9 @@ Questions are limited to 500 characters. The request has a 2,048 output-token bu
 
 ## F4 reproducible evaluation
 
-`python -m campaignlens.benchmark` runs the fixed 20-question suite offline with a simulated provider, an independent Pandas oracle and the standard SQL execution pipeline. It writes the reference answers and per-case outcomes to `benchmark-results/offline/`. The live benchmark requires explicit cost authorization and a separate command. [Evaluation protocol, reference results and live command](docs/F4_EVALUATION.md)
+`python -m campaignlens.benchmark` runs the fixed 20-question suite offline with a simulated provider, an independent Pandas oracle and the standard SQL execution pipeline. It writes the reference answers and per-case outcomes to `benchmark-results/offline/`. Running the live benchmark again requires explicit cost authorization. [Methodology and commands](docs/F4_EVALUATION.md)
+
+The 11 December 2026 live run passed **20/20 cases** on the frozen synthetic dataset, including **3/3 analytical examples in the prompt**, **13/13 other analytical cases** and **4/4 out-of-scope cases**. The 100% result applies to this protocol. Generalization to other questions and datasets remains unmeasured. [Technical results](docs/F4_RESULTS.md) · [Audited run evidence (JSON)](docs/evidence/f4_live_2026-12-11.json)
 
 ## Structure
 
@@ -158,7 +160,7 @@ AGENTS.md                    Instructions for Codex
 - DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
 - DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
 - OpenAI receives the question and static schema, metric definitions and SQL instructions. The CSV, original rows and query results stay local. The request sets `store=false`. Keep the key out of GitHub and avoid including sensitive data in a question. `.env.example` documents the variables and the app reads the process environment.
-- The F2B live checks covered five cases. The F4 benchmark has been verified offline. Live-model accuracy on the fixed set, deployment, slides and the demonstration video are pending.
+- The F2B live checks covered five cases. F4 documents the offline checks and the completed live run on the fixed set. Deployment, slides and the demonstration video are pending.
 
 ## TFM submission requirements and outstanding work
 

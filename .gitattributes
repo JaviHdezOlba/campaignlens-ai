@@ -1,0 +1,2 @@
+# Keep the audited evidence bytes stable across checkouts.
+docs/evidence/f4_live_2026-12-11.json -text

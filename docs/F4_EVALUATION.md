@@ -67,7 +67,7 @@ En la ejecución local de cierre, la media fue 25,46 ms, la mediana 28,95 ms, el
 
 El JSON conserva todas las filas de referencia y los valores usados en la comparación. La tabla de este documento redondea únicamente para lectura.
 
-## Ejecución live, pendiente de autorización
+## Procedimiento de ejecución live
 
 Con autorización específica de coste y `OPENAI_API_KEY` en el entorno, y tras revisar si las tarifas publicadas siguen vigentes:
 
@@ -89,6 +89,29 @@ El informe live conserva `run_status`, `stop_reason`, `exit_code` y los casos ev
 
 Los tokens se leen de `response.usage`. Las tarifas Standard consultadas el **11 de diciembre de 2026** para GPT-6.2 Sol son 2 USD por millón de tokens de entrada, 0,10 USD de lectura en caché, 2,50 USD de escritura a 30 min, 5 USD de escritura a 12 h y 10 USD de salida. Se recoge el modelo y nivel reportados por caso. Si falta el desglose de uso o las tarifas aplicables, el coste aparece como no disponible. Los resultados live se guardan en `benchmark-results/live/`. Los informes contienen el SQL ejecutado o entregado a DuckDB, sus resultados sintéticos y métricas estructuradas. Las credenciales y las cabeceras quedan fuera del informe. [Tarifa del modelo](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Contabilidad de caché](https://developers.openai.com/api/docs/guides/prompt-caching)
 
+## Resultados de la ejecución real
+
+El **11 de diciembre de 2026 a las 18:49:04 UTC**, `gpt-6.2-sol` en el nivel `default` completó los 20 casos del protocolo `f4-v1`. El commit evaluado fue `367f1f8b2393e8a0ccf512cd9d7d0966525df824` y el dataset incluyó los 840 registros sintéticos de semilla 2026. El informe registra el estado `complete`, el código de salida 0 y cero fallos.
+
+| Indicador | Resultado real |
+|---|---:|
+| Cobertura y éxito global | 20/20 |
+| Exactitud analítica | 16/16 |
+| SQL válido | 16/16 |
+| Ejecuciones DuckDB satisfactorias | 16/16 |
+| Rechazo correcto fuera de alcance | 4/4 |
+| Analíticas incluidas en el prompt, A01–A03 | 3/3 |
+| Resto de analíticas, A04–A16 | 13/13 |
+| Latencia media | 1,562602315 s |
+| Latencia mediana | 1,497543750 s |
+| Latencia P95 | 1,955095040 s |
+| Latencia máxima | 2,710345800 s |
+| Tokens de entrada | 15.811 |
+| Tokens de salida | 1.057 |
+| Coste total estimado | 0,042192 USD |
+
+El 100 % corresponde únicamente a este protocolo y a este dataset. La capacidad de generalización a otras preguntas o datasets queda sin estimar. [Informe técnico por caso](F4_RESULTS.md) · [Evidencia JSON de la ejecución real](evidence/f4_live_2026-12-11.json)
+
 ## Alcance de las conclusiones
 
-La evaluación real sigue pendiente. Los 20 casos caracterizan este dataset y estas preguntas. El comparador es conservador con las expresiones SQL equivalentes que quedan fuera de las formas semánticas reconocidas, y la coincidencia se mide sobre un único dataset congelado. El grupo de preguntas ajenas al prompt contiene 13 casos analíticos y cuatro fuera de alcance. Tampoco constituye una muestra independiente de todas las pruebas de desarrollo.
+Los 20 casos caracterizan este dataset y estas preguntas. El comparador es conservador con las expresiones SQL equivalentes que quedan fuera de las formas semánticas reconocidas, y la coincidencia se mide sobre un único dataset congelado. El grupo de preguntas ajenas al prompt contiene 13 casos analíticos y cuatro fuera de alcance. Tampoco constituye una muestra independiente de todas las pruebas de desarrollo.
