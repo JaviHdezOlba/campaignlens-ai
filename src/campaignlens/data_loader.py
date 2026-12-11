@@ -5,10 +5,12 @@ from __future__ import annotations
 import csv
 import io
 from decimal import Decimal, InvalidOperation
+from math import fsum, inf, isfinite
 from pathlib import Path
+from sys import float_info
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from campaignlens.schema import (
     AMOUNT_COLUMNS,
@@ -71,6 +73,33 @@ def _parse_count(token: str) -> int | None:
     if not number.is_finite() or not 0 <= number <= _MAX_COUNT or number != number.to_integral_value():
         return None
     return int(number)
+
+
+def _has_invalid_minus_sign(token: str) -> bool:
+    """Accept a leading minus only for an exact decimal zero."""
+    if not token.startswith("-"):
+        return False
+    try:
+        return not Decimal(token).is_zero()
+    except InvalidOperation:
+        return True
+
+
+def sum_amounts(amounts: pd.Series) -> float:
+    """Keep the Pandas sum and report out-of-range totals as validation errors."""
+    with np.errstate(over="ignore"):
+        total = float(amounts.sum())
+    if float_info.max / 2 < total <= float_info.max:
+        # Near the limit, smaller terms rounded away by Pandas can still cause overflow.
+        try:
+            fsum(amounts)
+        except OverflowError:
+            total = inf
+    if not isfinite(total):
+        raise DatasetValidationError(
+            f"'{amounts.name}' tiene un total demasiado grande. Revisa los importes o divide el CSV."
+        )
+    return total
 
 
 def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd.DataFrame:
@@ -151,13 +180,17 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         frame[col] = values.astype("int64")
 
     for col in AMOUNT_COLUMNS:
-        values = pd.to_numeric(frame[col].str.strip(), errors="coerce")
-        invalid = values.isna() | ~np.isfinite(values) | (values < 0)
+        tokens = frame[col].str.strip()
+        invalid_sign = tokens.map(_has_invalid_minus_sign)
+        values = pd.to_numeric(tokens, errors="coerce")
+        invalid = invalid_sign | values.isna() | ~np.isfinite(values) | (values < 0)
         if invalid.any():
             raise DatasetValidationError(
-                f"'{col}' debe ser un número no negativo. Líneas incorrectas: {_problem_rows(invalid)}."
+                f"'{col}' debe ser un importe finito y no negativo. Líneas incorrectas: {_problem_rows(invalid)}."
             )
-        frame[col] = values.astype("float64")
+        amounts = values.astype("float64")
+        sum_amounts(amounts)
+        frame[col] = amounts
 
     return frame
 

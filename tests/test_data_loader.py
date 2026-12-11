@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+from sys import float_info
 
 import pandas as pd
 import pytest
@@ -100,6 +101,47 @@ def test_negative_money(minimal_csv):
 def test_infinite_money(minimal_csv):
     with pytest.raises(DatasetValidationError, match="spend"):
         load_campaign_csv(replace_csv(minimal_csv, "100,200.0", "100,inf"))
+
+
+@pytest.mark.parametrize(("column", "original"), [("spend", "200.0"), ("revenue", "500.0")])
+@pytest.mark.parametrize("value", ["-1e-500", "-5e-324", "-1e-999999999999999999999", "1e309"])
+def test_rejects_out_of_range_monetary_values(minimal_csv, column, original, value):
+    with pytest.raises(DatasetValidationError, match=rf"{column}.*Líneas incorrectas: 2"):
+        load_campaign_csv(replace_csv(minimal_csv, original, value))
+
+
+def test_preserves_positive_subnormal_amounts_and_accepts_exact_signed_zero(minimal_csv):
+    payload = replace_csv(minimal_csv, "200.0", "5e-324")
+    payload = replace_csv(payload, "500.0", "1e-320")
+    payload = replace_csv(payload, "50.0", "-0.0")
+    frame = load_campaign_csv(payload)
+    assert frame["spend"].tolist() == [5e-324, 0.0]
+    assert frame["revenue"].tolist() == [1e-320, 80.0]
+
+
+@pytest.mark.parametrize(("column", "first", "second"), [
+    ("spend", "200.0", "50.0"), ("revenue", "500.0", "80.0"),
+])
+def test_rejects_overflow_from_two_finite_monetary_values(minimal_csv, column, first, second):
+    payload = replace_csv(minimal_csv, first, "1e308")
+    payload = replace_csv(payload, second, "1e308")
+    with pytest.raises(DatasetValidationError, match=rf"{column}.*total demasiado grande"):
+        load_campaign_csv(payload)
+
+
+def test_accepts_largest_finite_total(minimal_csv):
+    payload = replace_csv(minimal_csv, "200.0", str(float_info.max))
+    payload = replace_csv(payload, "50.0", "0.0")
+    assert load_campaign_csv(payload)["spend"].tolist() == [float_info.max, 0.0]
+
+
+def test_rejects_overflow_even_when_rounded_sum_looks_finite(minimal_csv):
+    quarter_ulp = 2.0**969
+    payload = replace_csv(minimal_csv, "200.0", str(float_info.max))
+    payload = replace_csv(payload, "50.0", str(quarter_ulp))
+    payload += f"2026-01-03,Brand,Search,100,1,{quarter_ulp},1,1,80.0\n".encode()
+    with pytest.raises(DatasetValidationError, match="spend.*total demasiado grande"):
+        load_campaign_csv(payload)
 
 
 def test_max_file_size():
