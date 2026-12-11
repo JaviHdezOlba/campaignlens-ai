@@ -5,16 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "campaignlens-ai"
 version = "0.1.0"
-description = "TFM: analytics dashboard for marketing campaigns, with future guarded NL-to-SQL"
+description = "TFM: analytics dashboard for marketing campaigns with guarded NL-to-SQL"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
 dependencies = [
     "duckdb==2.0.1",
     "numpy>=1.26,<3",
+    "openai==3.66.0",
     "pandas>=2.2,<4",
     "plotly>=5.20,<7",
+    "pydantic>=2.10,<3",
     "sqlglot==30.40.0",
-    "streamlit>=1.40,<3",
+    "streamlit>=1.68,<3",
 ]
 
 [project.optional-dependencies]

@@ -2,7 +2,7 @@
 
 **TFM · Máster en Desarrollo con IA E.3 · BIG school**
 
-Prototype web app for **descriptive analytics of digital advertising campaigns**. It accepts a canonical CSV, computes aggregate KPIs and displays a dashboard. F2A adds a local SQL engine callable from Python. Natural-language questions and LLM integration are planned for F2B.
+Prototype web app for **descriptive analytics of digital advertising campaigns**. It accepts a canonical CSV, computes aggregate KPIs and displays a dashboard. F2A provides the local SQL engine. F2B turns Spanish questions into restricted SQL with OpenAI and shows the results calculated by DuckDB. F2B has been tested with a simulated provider. A live API check is pending.
 
 ## Functions currently included
 
@@ -12,10 +12,11 @@ Prototype web app for **descriptive analytics of digital advertising campaigns**
 - Calculate impressions, clicks, spend, leads, conversions, revenue, CTR, CPC, CPM, CPL, CPA, click-to-lead rate, lead-to-conversion rate and ROAS from **ratios of sums**.
 - Show a dashboard with aggregate KPIs and two Plotly charts. No real client data is included.
 - Execute restricted analytical SQL over a validated DataFrame using DuckDB in memory and SQLGlot for structural validation.
+- Ask a question in Spanish and inspect the resulting table and generated SQL. The dashboard works without an API key.
 
 ## Technologies
 
-Python 3.11–3.14, Streamlit, Pandas, Plotly, DuckDB, SQLGlot and Pytest.
+Python 3.11–3.14, Streamlit 1.68+, Pandas, Plotly, DuckDB, SQLGlot, the OpenAI Python SDK, Pydantic and Pytest.
 
 ## Setup
 
@@ -36,7 +37,7 @@ For Windows, if `python` resolves to an unexpected version, use `py -3.13 -m ven
 Tests (no LLM/API credentials needed):
 
 ```bash
-python -m pytest -q
+python -m pytest -q -W error
 ```
 
 Recreate the deterministic example data:
@@ -87,7 +88,31 @@ for name, sql in DEMO_QUERIES.items():
 
 The policy allows a single `SELECT` from `campaigns` over the nine canonical columns. It accepts filters, grouping, aggregate filters, ordering and arithmetic. The function allowlist includes `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `NULLIF`, `COALESCE`, `ROUND`, `ABS`, `DATE_TRUNC` (day through year using approved units) and casts to a small set of date and numeric types. Use explicit columns or `COUNT(*)`. CTEs, subqueries, joins, set operations, window functions, qualified table names and external or administrative operations are rejected.
 
-The validator caps input at 8,192 characters and output at 1,000 rows. It retains smaller nonnegative integer `LIMIT` values and rejects limits outside DuckDB's signed `BIGINT` range. Specify `ORDER BY` and tie-breakers when row order matters. Streamlit exposes the dashboard, while the SQL engine is available through the Python module.
+The validator caps input at 8,192 characters and output at 1,000 rows. It retains smaller nonnegative integer `LIMIT` values and rejects limits outside DuckDB's signed `BIGINT` range. Specify `ORDER BY` and tie-breakers when row order matters.
+
+## F2B questions in Spanish
+
+Set `OPENAI_API_KEY` in the environment of the process that starts Streamlit. The optional `OPENAI_MODEL` variable defaults to `gpt-6.2-sol`. Select a model that supports Responses and Structured Outputs. Use a valid OpenAI API key with access to that model and available quota. [OpenAI model capabilities](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+
+For a later live check in Windows PowerShell, read the key without leaving its value in shell command history.
+
+```powershell
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
+$env:OPENAI_MODEL = 'gpt-6.2-sol'
+python -m streamlit run app.py
+```
+
+Load the synthetic demo, select an example or type a question, and click **«Ejecutar consulta»**. Selecting an example just fills the input. The table shows DuckDB results and the **«SQL generado»** expander shows the model's proposal. F2A validates the proposal, regenerates it and applies the row cap before execution.
+
+| Question | Reference result on the synthetic demo |
+|---|---|
+| ¿Qué campaña tiene mayor inversión? | Brand - Search, €59,450.79 |
+| ¿Qué canal tiene mejor CTR? | Search, 0.0571385 as a fraction |
+| ¿Cuánto se invirtió en enero de 2026? | €21,611.85 |
+
+The app validates a Pydantic contract for `sql` and `out_of_scope` responses. It treats refusals, incomplete responses, invalid output and provider errors as controlled failures. The tests simulate OpenAI transport and check execution on local data. They do not measure live-model accuracy. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)
+
+Questions are limited to 500 characters. The request has a 2,048 output-token budget, a 15-second SDK network timeout and at most one SDK retry on eligible errors. DuckDB's five-second execution deadline applies separately. Live API use can incur charges, including work repeated on a retry.
 
 ## Structure
 
@@ -100,6 +125,8 @@ src/campaignlens/charts.py   Deterministic charts
 src/campaignlens/db.py       In-memory SQL execution
 src/campaignlens/sql_validator.py SQLGlot query policy and row limit
 src/campaignlens/demo_queries.py Five reproducible analytical queries
+src/campaignlens/llm_client.py OpenAI Responses request and structured result validation
+src/campaignlens/analysis.py  Natural-language analysis through the F2A executor
 data/demo_campaigns.csv      Synthetic dataset
 scripts_generate_demo.py     Fixed-seed generator
 tests/                      Unit tests
@@ -113,7 +140,8 @@ AGENTS.md                    Instructions for Codex
 - DuckDB executes the validated AST's regenerated SQL on a fresh in-memory connection with only the canonical DataFrame registered. Configuration disables external access, implicit Python replacement scans, automatic extension installation and loading, and disk spill.
 - DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
 - DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
-- F2A runs locally without credentials or network calls and the bundled dataset is synthetic. F2B question answering and evaluation, deployment, slides and the demonstration video are pending.
+- OpenAI receives the question and static schema, metric definitions and SQL instructions. The CSV, original rows and query results stay local. The request sets `store=false`. Keep the key out of GitHub and avoid including sensitive data in a question. `.env.example` documents the variables and the app reads the process environment.
+- Live-model SQL accuracy and access with the configured API key remain to be evaluated. Narrative explanations belong to F3. Deployment, slides and the demonstration video are pending.
 
 ## TFM submission requirements and outstanding work
 

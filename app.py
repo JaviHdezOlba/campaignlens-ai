@@ -1,17 +1,20 @@
-"""CampaignLens AI prototype — F0/F1 only, no LLM or SQL execution yet."""
+"""Dashboard and guarded natural-language campaign analysis."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
+from campaignlens.analysis import analyze_question
 from campaignlens.charts import spend_by_channel, spend_over_time
 from campaignlens.data_loader import (
     DatasetValidationError,
     get_data_quality_warnings,
     load_campaign_csv,
 )
+from campaignlens.llm_client import EXAMPLE_QUESTIONS, MAX_QUESTION_LENGTH, has_api_key
 from campaignlens.metrics import calculate_kpis
 
 DATASET = Path(__file__).parent / "data" / "demo_campaigns.csv"
@@ -77,14 +80,59 @@ st.caption("Ratios calculados como cociente de sumas. Si el denominador es cero:
 st.subheader("Visualización")
 left, right = st.columns(2)
 with left:
-    st.plotly_chart(spend_over_time(data), use_container_width=True)
+    st.plotly_chart(spend_over_time(data), alt="Evolución de la inversión diaria en euros.")
 with right:
-    st.plotly_chart(spend_by_channel(data), use_container_width=True)
+    st.plotly_chart(spend_by_channel(data), alt="Canales ordenados por inversión total en euros.")
 
 with st.expander("Vista previa del dataset y contrato"):
-    st.dataframe(data.head(20), use_container_width=True)
+    st.dataframe(data.head(20), alt="Primeras veinte filas y columnas canónicas del CSV.")
     st.caption("Formato: date, campaign, channel, impressions, clicks, spend, leads, conversions, revenue")
 
 st.divider()
 st.subheader("Consultas con IA")
-st.info("Pendiente de implementar en F2: LLM → SQL validado → DuckDB. Esta fase no ejecuta IA.")
+st.caption("La pregunta se envía a OpenAI. Usa datos sintéticos y evita incluir información sensible en el texto.")
+api_configured = has_api_key()
+if not api_configured:
+    st.info("Configura OPENAI_API_KEY en el entorno del servidor para habilitar las consultas con IA.")
+
+
+def use_example() -> None:
+    example = st.session_state["analysis_example"]
+    if example is not None:
+        st.session_state["analysis_question"] = example
+
+
+st.pills(
+    "Preguntas de ejemplo", EXAMPLE_QUESTIONS, key="analysis_example",
+    on_change=use_example, disabled=not api_configured,
+)
+with st.form("campaign_analysis"):
+    question = st.text_input(
+        "Pregunta sobre las campañas", key="analysis_question",
+        max_chars=MAX_QUESTION_LENGTH, disabled=not api_configured,
+    )
+    submitted = st.form_submit_button("Ejecutar consulta", disabled=not api_configured, type="primary")
+
+if submitted and api_configured:
+    with st.spinner("Generando y ejecutando la consulta…"):
+        result = analyze_question(question, data)
+
+    if result.status == "error":
+        st.error(result.message)
+    elif result.message:
+        st.info(result.message)
+
+    if result.columns:
+        names = result.columns
+        if len(set(names)) != len(names):
+            names = tuple(f"{name} ({index})" for index, name in enumerate(names, 1))
+        table = pd.DataFrame(result.rows, columns=names, dtype=object)
+        for name in table:
+            if any(type(value) is int and abs(value) >= 2**53 for value in table[name]):
+                # Preserve integers outside the JavaScript safe integer range.
+                table[name] = table[name].astype("string")
+        st.dataframe(table, hide_index=True, placeholder="N/D", alt="Resultados de la consulta sobre las campañas.")
+
+    if result.sql is not None:
+        with st.expander("SQL generado"):
+            st.code(result.sql, language="sql")
