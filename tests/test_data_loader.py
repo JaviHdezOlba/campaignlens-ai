@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+from sys import float_info
 
+import pandas as pd
 import pytest
 
+from campaignlens import data_loader
 from campaignlens.data_loader import DatasetValidationError, get_data_quality_warnings, load_campaign_csv
 from campaignlens.schema import MAX_UPLOAD_BYTES, REQUIRED_COLUMNS
 
@@ -100,6 +103,47 @@ def test_infinite_money(minimal_csv):
         load_campaign_csv(replace_csv(minimal_csv, "100,200.0", "100,inf"))
 
 
+@pytest.mark.parametrize(("column", "original"), [("spend", "200.0"), ("revenue", "500.0")])
+@pytest.mark.parametrize("value", ["-1e-500", "-5e-324", "-1e-999999999999999999999", "1e309"])
+def test_rejects_out_of_range_monetary_values(minimal_csv, column, original, value):
+    with pytest.raises(DatasetValidationError, match=rf"{column}.*Líneas incorrectas: 2"):
+        load_campaign_csv(replace_csv(minimal_csv, original, value))
+
+
+def test_preserves_positive_subnormal_amounts_and_accepts_exact_signed_zero(minimal_csv):
+    payload = replace_csv(minimal_csv, "200.0", "5e-324")
+    payload = replace_csv(payload, "500.0", "1e-320")
+    payload = replace_csv(payload, "50.0", "-0.0")
+    frame = load_campaign_csv(payload)
+    assert frame["spend"].tolist() == [5e-324, 0.0]
+    assert frame["revenue"].tolist() == [1e-320, 80.0]
+
+
+@pytest.mark.parametrize(("column", "first", "second"), [
+    ("spend", "200.0", "50.0"), ("revenue", "500.0", "80.0"),
+])
+def test_rejects_overflow_from_two_finite_monetary_values(minimal_csv, column, first, second):
+    payload = replace_csv(minimal_csv, first, "1e308")
+    payload = replace_csv(payload, second, "1e308")
+    with pytest.raises(DatasetValidationError, match=rf"{column}.*total demasiado grande"):
+        load_campaign_csv(payload)
+
+
+def test_accepts_largest_finite_total(minimal_csv):
+    payload = replace_csv(minimal_csv, "200.0", str(float_info.max))
+    payload = replace_csv(payload, "50.0", "0.0")
+    assert load_campaign_csv(payload)["spend"].tolist() == [float_info.max, 0.0]
+
+
+def test_rejects_overflow_even_when_rounded_sum_looks_finite(minimal_csv):
+    quarter_ulp = 2.0**969
+    payload = replace_csv(minimal_csv, "200.0", str(float_info.max))
+    payload = replace_csv(payload, "50.0", str(quarter_ulp))
+    payload += f"2026-01-03,Brand,Search,100,1,{quarter_ulp},1,1,80.0\n".encode()
+    with pytest.raises(DatasetValidationError, match="spend.*total demasiado grande"):
+        load_campaign_csv(payload)
+
+
 def test_max_file_size():
     with pytest.raises(DatasetValidationError, match="10 MB"):
         load_campaign_csv(b"a" * (MAX_UPLOAD_BYTES + 1))
@@ -131,3 +175,49 @@ def test_extra_field_in_row_is_rejected(minimal_csv):
 def test_oversized_integer_rejected(minimal_csv):
     with pytest.raises(DatasetValidationError, match="impressions"):
         load_campaign_csv(replace_csv(minimal_csv, ",1000,100,", ",99999999999999999999,100,"))
+
+
+@pytest.mark.parametrize("value", ["9223372036854775808.0", "1.00000000000000001", "-1e-500"])
+def test_counts_reject_invalid_values_that_float_rounding_would_hide(minimal_csv, value):
+    with pytest.raises(DatasetValidationError, match="impressions.*2"):
+        load_campaign_csv(replace_csv(minimal_csv, ",1000,100,", f",{value},100,"))
+
+
+@pytest.mark.parametrize("value", ["9223372036854775807", "9223372036854775807.0", "9.223372036854775807e18"])
+def test_counts_preserve_the_signed_64_bit_maximum_with_mixed_notation(minimal_csv, value):
+    payload = replace_csv(minimal_csv, ",1000,100,", f",{value},100,")
+    payload = replace_csv(payload, ",100,1,", ",100.0,1,")
+    frame = load_campaign_csv(payload)
+    assert frame["impressions"].tolist() == [2**63 - 1, 100]
+
+
+def test_generic_stream_reads_at_most_the_limit_plus_one(monkeypatch):
+    monkeypatch.setattr(data_loader, "MAX_UPLOAD_BYTES", 32)
+
+    class Stream:
+        def read(self, size):
+            assert size == 33
+            return b"x" * size
+
+    with pytest.raises(DatasetValidationError, match="10 MB"):
+        load_campaign_csv(Stream())
+
+
+def test_valid_path_and_oversized_in_memory_upload(tmp_path, minimal_csv, monkeypatch):
+    path = tmp_path / "synthetic.csv"
+    path.write_bytes(minimal_csv)
+    assert len(load_campaign_csv(path)) == 2
+    with pytest.raises(DatasetValidationError, match="10 MB"):
+        monkeypatch.setattr(data_loader, "MAX_UPLOAD_BYTES", len(minimal_csv) - 1)
+        load_campaign_csv(BytesIO(minimal_csv))
+
+
+def test_parser_failure_keeps_untrusted_diagnostic_out_of_user_error(minimal_csv, monkeypatch):
+    def reject_parse(*args, **kwargs):
+        raise pd.errors.ParserError("synthetic-private-diagnostic")
+
+    monkeypatch.setattr(pd, "read_csv", reject_parse)
+    with pytest.raises(DatasetValidationError, match="no se puede interpretar") as exc:
+        load_campaign_csv(minimal_csv)
+    assert "synthetic-private-diagnostic" not in str(exc.value)
+    assert exc.value.__suppress_context__

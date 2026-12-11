@@ -79,6 +79,20 @@ def test_switching_files_with_the_same_name_invalidates_result(configured_app, m
     assert generate.call_count == 2
 
 
+def test_invalid_upload_clears_previous_result_without_calling_the_provider(configured_app, minimal_csv):
+    app, generate = configured_app
+    _ask(app)
+    invalid_csv = minimal_csv.replace(b",1000,100,", b",9223372036854775808.0,100,")
+    app.get("file_uploader")[0].upload("sintetico.csv", invalid_csv).run()
+    assert not app.exception and not app.code
+    assert any("Error de validación" in element.value and "impressions" in element.value for element in app.error)
+    assert not app.metric
+
+    app.button(key="use_demo").click().run()
+    assert len(app.metric) == 14 and not app.code
+    generate.assert_called_once()
+
+
 def test_out_of_scope_stays_visible_without_repeating_request(configured_app):
     app, generate = configured_app
     generate.return_value = SQLGenerationResult(status="out_of_scope", sql=None, reason="Predicción")

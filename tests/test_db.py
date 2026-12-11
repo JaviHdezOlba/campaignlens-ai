@@ -131,6 +131,31 @@ def test_duckdb_uses_a_five_second_execution_timeout():
         assert connection.execute("SELECT current_setting('max_execution_time')").fetchone() == (5000,)
 
 
+def test_duckdb_connection_disables_external_access_and_disk_spill():
+    with duckdb.connect(":memory:", config=db._DUCKDB_CONFIG) as connection:
+        settings = connection.execute(
+            "SELECT current_setting('enable_external_access'), "
+            "current_setting('python_enable_replacements'), current_setting('autoinstall_known_extensions'), "
+            "current_setting('autoload_known_extensions'), current_setting('lock_configuration'), "
+            "current_setting('temp_directory'), current_setting('threads')"
+        ).fetchone()
+    assert settings == (False, False, False, False, True, "", 1)
+
+
+@pytest.mark.parametrize("repeat_column", [False, True])
+def test_noncanonical_frame_is_rejected_before_connection(minimal_frame, monkeypatch, repeat_column):
+    def fail_connect(*args, **kwargs):
+        pytest.fail("A noncanonical frame must not reach DuckDB")
+
+    monkeypatch.setattr(duckdb, "connect", fail_connect)
+    frame = (
+        pd.concat([minimal_frame, minimal_frame[["spend"]]], axis=1)
+        if repeat_column else minimal_frame.drop(columns=["spend"])
+    )
+    with pytest.raises(ValueError, match="columnas canónicas"):
+        execute_query(frame, "SELECT COUNT(*) FROM campaigns")
+
+
 def test_execute_query_reports_a_native_timeout(minimal_frame, monkeypatch):
     frame = minimal_frame.loc[minimal_frame.index.repeat(250_000)].reset_index(drop=True)
     terms = " + ".join(f"(impressions % {divisor})" for divisor in range(3, 83))

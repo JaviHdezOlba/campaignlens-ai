@@ -55,7 +55,7 @@ UTF-8, comma delimiter, decimal dot, one record per date/campaign/channel; nine 
 |---|---|
 | `date` | ISO date `YYYY-MM-DD` |
 | `campaign`, `channel` | Nonempty strings |
-| `impressions`, `clicks`, `leads`, `conversions` | Nonnegative integer |
+| `impressions`, `clicks`, `leads`, `conversions` | Nonnegative signed 64-bit integer |
 | `spend`, `revenue` | Nonnegative EUR amount |
 
 Additional CSV fields are accepted and discarded before analysis. Invalid required records are rejected with column and line information. Ratios with a zero denominator are displayed as `N/D` in the dashboard and returned as `None` by the SQL module.
@@ -130,6 +130,17 @@ Questions are limited to 500 characters. The request has a 2,048 output-token bu
 `python -m campaignlens.benchmark` runs the fixed 20-question suite offline with a simulated provider, an independent Pandas oracle and the standard SQL execution pipeline. It writes the reference answers and per-case outcomes to `benchmark-results/offline/`. Running the live benchmark again requires explicit cost authorization. [Methodology and commands](docs/F4_EVALUATION.md)
 
 The 11 December 2026 live run passed **20/20 cases** on the frozen synthetic dataset, including **3/3 analytical examples in the prompt**, **13/13 other analytical cases** and **4/4 out-of-scope cases**. The 100% result applies to this protocol. Generalization to other questions and datasets remains unmeasured. [Technical results](docs/F4_RESULTS.md) · [Audited run evidence (JSON)](docs/evidence/f4_live_2026-12-11.json)
+
+## F4.1 quality, security and CI
+
+GitHub Actions runs Ruff and the full test suite on Python 3.12 and 3.13 for pushes to `main` and pull requests targeting `main`. The tests treat warnings as errors, report branch coverage and use simulated provider responses without OpenAI credentials. Locally, after installing the development dependencies, run the same checks.
+
+```bash
+python -m ruff check .
+python -m pytest -q -W error --cov=campaignlens --cov=app --cov-branch --cov-report=term-missing
+```
+
+See the [quality and security report](docs/F4_1_QUALITY_SECURITY.md) for per-module coverage, dependency audit results and reproduction commands.
 
 ## Structure
 

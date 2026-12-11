@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
+from decimal import Decimal, InvalidOperation
+from math import fsum, inf, isfinite
 from pathlib import Path
+from sys import float_info
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from campaignlens.schema import (
     AMOUNT_COLUMNS,
@@ -16,6 +19,8 @@ from campaignlens.schema import (
     REQUIRED_COLUMNS,
     TEXT_COLUMNS,
 )
+
+_MAX_COUNT = 2**63 - 1
 
 
 class DatasetValidationError(ValueError):
@@ -28,23 +33,73 @@ def _problem_rows(mask: pd.Series, limit: int = 5) -> str:
     return ", ".join(str(line) for line in lines)
 
 
+def _check_upload_size(size: int) -> None:
+    if size > MAX_UPLOAD_BYTES:
+        raise DatasetValidationError("El archivo supera el límite de 10 MB.")
+
+
 def _read_bytes(data: bytes | bytearray | io.BytesIO | str | Path) -> bytes:
     if isinstance(data, (bytes, bytearray)):
+        _check_upload_size(len(data))
         return bytes(data)
     if isinstance(data, (str, Path)):
         path = Path(data)
-        if path.stat().st_size > MAX_UPLOAD_BYTES:
-            raise DatasetValidationError("El archivo supera el límite de 10 MB.")
-        return path.read_bytes()
+        _check_upload_size(path.stat().st_size)
+        with path.open("rb") as stream:
+            return stream.read(MAX_UPLOAD_BYTES + 1)
+    if isinstance(data, io.BytesIO):
+        with data.getbuffer() as buffer:
+            _check_upload_size(buffer.nbytes)
+        return data.getvalue()
     if hasattr(data, "getvalue"):
         value = data.getvalue()
         if isinstance(value, bytes):
             return value
     if hasattr(data, "read"):
-        value = data.read()
+        value = data.read(MAX_UPLOAD_BYTES + 1)
         if isinstance(value, bytes):
             return value
     raise DatasetValidationError("Formato de entrada no admitido; debe ser un CSV UTF-8.")
+
+
+def _parse_count(token: str) -> int | None:
+    """Validate integer counts without rounding through binary floating point."""
+    if not token.isascii() or "_" in token:
+        return None
+    try:
+        number = Decimal(token)
+    except InvalidOperation:
+        return None
+    if not number.is_finite() or not 0 <= number <= _MAX_COUNT or number != number.to_integral_value():
+        return None
+    return int(number)
+
+
+def _has_invalid_minus_sign(token: str) -> bool:
+    """Accept a leading minus only for an exact decimal zero."""
+    if not token.startswith("-"):
+        return False
+    try:
+        return not Decimal(token).is_zero()
+    except InvalidOperation:
+        return True
+
+
+def sum_amounts(amounts: pd.Series) -> float:
+    """Keep the Pandas sum and report out-of-range totals as validation errors."""
+    with np.errstate(over="ignore"):
+        total = float(amounts.sum())
+    if float_info.max / 2 < total <= float_info.max:
+        # Near the limit, smaller terms rounded away by Pandas can still cause overflow.
+        try:
+            fsum(amounts)
+        except OverflowError:
+            total = inf
+    if not isfinite(total):
+        raise DatasetValidationError(
+            f"'{amounts.name}' tiene un total demasiado grande. Revisa los importes o divide el CSV."
+        )
+    return total
 
 
 def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd.DataFrame:
@@ -55,8 +110,7 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
     No user dataset is persisted by this function.
     """
     payload = _read_bytes(source)
-    if len(payload) > MAX_UPLOAD_BYTES:
-        raise DatasetValidationError("El archivo supera el límite de 10 MB.")
+    _check_upload_size(len(payload))
     if not payload.strip():
         raise DatasetValidationError("El CSV está vacío.")
 
@@ -89,8 +143,8 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
             keep_default_na=False,
             on_bad_lines="error",
         )
-    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeError) as exc:
-        raise DatasetValidationError(f"El CSV no se puede interpretar: {exc}") from exc
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeError):
+        raise DatasetValidationError("El CSV no se puede interpretar. Revisa el formato y la codificación.") from None
 
     if frame.empty:
         raise DatasetValidationError("El CSV no contiene filas de datos.")
@@ -116,19 +170,27 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         )
     frame["date"] = parsed_dates
 
-    for col in (*COUNT_COLUMNS, *AMOUNT_COLUMNS):
-        values = pd.to_numeric(frame[col].str.strip(), errors="coerce")
-        invalid = values.isna() | ~np.isfinite(values)
-        if col in COUNT_COLUMNS:
-            invalid |= values.notna() & (values % 1 != 0)
-            invalid |= values.notna() & (values > 2**63 - 1)
-        invalid |= values.notna() & (values < 0)
+    for col in COUNT_COLUMNS:
+        values = frame[col].str.strip().map(_parse_count)
+        invalid = values.isna()
         if invalid.any():
-            kind = "entero no negativo" if col in COUNT_COLUMNS else "número no negativo"
             raise DatasetValidationError(
-                f"'{col}' debe ser un {kind}. Líneas incorrectas: {_problem_rows(invalid)}."
+                f"'{col}' debe ser un entero no negativo. Líneas incorrectas: {_problem_rows(invalid)}."
             )
-        frame[col] = values.astype("int64" if col in COUNT_COLUMNS else "float64")
+        frame[col] = values.astype("int64")
+
+    for col in AMOUNT_COLUMNS:
+        tokens = frame[col].str.strip()
+        invalid_sign = tokens.map(_has_invalid_minus_sign)
+        values = pd.to_numeric(tokens, errors="coerce")
+        invalid = invalid_sign | values.isna() | ~np.isfinite(values) | (values < 0)
+        if invalid.any():
+            raise DatasetValidationError(
+                f"'{col}' debe ser un importe finito y no negativo. Líneas incorrectas: {_problem_rows(invalid)}."
+            )
+        amounts = values.astype("float64")
+        sum_amounts(amounts)
+        frame[col] = amounts
 
     return frame
 
