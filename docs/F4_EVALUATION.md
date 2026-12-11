@@ -24,7 +24,11 @@ Los recuentos se comparan exactamente. Para importes y ratios se usa `math.isclo
 | Exactitud de ejemplos conocidos | 3 | Coincidencias en A01–A03 |
 | Exactitud del resto analítico | 13 | Coincidencias en A04–A16 |
 
-El informe separa fallos de generación, validación, ejecución y comparación. Un error de API o un SQL bloqueado queda fuera del numerador de rechazo correcto. En una ejecución parcial, los denominadores siguen siendo los del protocolo y el informe indica los casos intentados y los pendientes. Las pruebas deterministas de seguridad comprueban por separado que SQL inválido, sentencias múltiples y operaciones prohibidas se detienen antes de abrir DuckDB.
+El informe separa fallos de generación, validación, ejecución y comparación. Un error de API o un SQL bloqueado queda fuera del numerador de rechazo correcto. Las pruebas deterministas de seguridad comprueban por separado que SQL inválido, sentencias múltiples y operaciones prohibidas se detienen antes de abrir DuckDB.
+
+Los indicadores de la tabla conservan los denominadores del protocolo incluso en ejecuciones parciales. `coverage` muestra los casos intentados sobre el total y `observed_rates` calcula cada tasa sobre los casos intentados de su grupo. Un intento cuenta desde que el evaluador procesa un caso e incluye errores del proveedor y rechazos sin SQL. El campo `execution_rate` sigue midiendo las consultas que completó DuckDB. Las tasas observadas de grupos sin intentos son `null`.
+
+Por ejemplo, dos respuestas correctas de tres casos analíticos intentados producen una cobertura global de 3/20, una exactitud analítica de protocolo de 2/16 y una exactitud analítica observada de 2/3. Los casos intentados que fallaron aparecen en `incorrect`. Los que quedaron pendientes aparecen en `not_run`.
 
 La latencia por caso empieza justo antes del flujo de análisis e incluye generación, validación, ejecución y comparación, según las etapas alcanzadas. La carga del CSV, el cálculo previo del oráculo y la escritura del informe están fuera de la medición. El P95 usa interpolación lineal inclusiva, con posición `0,95 × (n−1)` sobre los tiempos ordenados. Se publican media, mediana, P95 y máximo.
 
@@ -72,7 +76,16 @@ $env:OPENAI_MODEL = 'gpt-6.2-sol'
 python -m campaignlens.benchmark --live --max-cases 20 --budget-usd 0.75
 ```
 
-El modo live requiere los dos límites explícitos y usa Responses en el nivel Standard solicitado, `store=False`, sin reintentos y con un máximo de una petición secuencial por caso. Se detiene si el cargo estimado acumulado más la reserva del siguiente caso supera el presupuesto, si hay error de cuota, límite de uso o acceso, o si falta información para estimar el coste. La reserva usa los bytes UTF-8 del prompt, pregunta y esquema serializados, más 1.024 tokens de margen y el máximo de salida. Como estimación conservadora aplica la tarifa de escritura de caché de 12 h a toda esa entrada. El límite es presupuestario y aproximado. OpenAI determina la factura real.
+El modo live requiere los dos límites explícitos y usa Responses en el nivel Standard solicitado, `store=False`, sin reintentos y con un máximo de una petición secuencial por caso. Se detiene si el coste estimado acumulado supera el presupuesto o si la reserva del siguiente caso haría que se supere. También se detiene si falla el acceso o la petición al proveedor, si se alcanza un límite de cuota o de uso, o si falta información para estimar el coste. Agotar exactamente el presupuesto al terminar el último caso solicitado permite conservar el estado de finalización. La reserva usa los bytes UTF-8 del prompt, pregunta y esquema serializados, más 1.024 tokens de margen y el máximo de salida. Como estimación conservadora aplica la tarifa de escritura de caché de 12 h a toda esa entrada. El límite es presupuestario y aproximado. OpenAI determina la factura real.
+
+| Código de salida | Estado | Significado |
+|---:|---|---|
+| 0 | `complete` | Se completó el protocolo de 20 casos. Su exactitud se consulta en el informe. |
+| 3 | `requested_partial` | Se alcanzó el límite de casos solicitado con `--max-cases` por debajo de 20. |
+| 4 | `interrupted` | Se detuvo por presupuesto, cuota, error de acceso o del proveedor, o coste no disponible. |
+| 2 | Error de CLI | Argumentos o configuración inválidos, o error local de datos o archivos. |
+
+El informe live conserva `run_status`, `stop_reason`, `exit_code` y los casos evaluados, incluso si el presupuesto impide la primera petición. El detalle de la parada distingue `estimated_budget`, `quota_or_rate_limit`, `provider_access`, `provider_error` y `cost_unavailable`. El modo offline conserva el código 0 si las 20 respuestas simuladas coinciden con la referencia y 1 si hay discrepancias.
 
 Los tokens se leen de `response.usage`. Las tarifas Standard consultadas el **11 de diciembre de 2026** para GPT-6.2 Sol son 2 USD por millón de tokens de entrada, 0,10 USD de lectura en caché, 2,50 USD de escritura a 30 min, 5 USD de escritura a 12 h y 10 USD de salida. Se recoge el modelo y nivel reportados por caso. Si falta el desglose de uso o las tarifas aplicables, el coste aparece como no disponible. Los resultados live se guardan en `benchmark-results/live/`. Los informes contienen el SQL ejecutado o entregado a DuckDB, sus resultados sintéticos y métricas estructuradas. Las credenciales y las cabeceras quedan fuera del informe. [Tarifa del modelo](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Contabilidad de caché](https://developers.openai.com/api/docs/guides/prompt-caching)
 

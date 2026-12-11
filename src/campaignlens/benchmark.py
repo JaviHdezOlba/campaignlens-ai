@@ -111,7 +111,7 @@ def run_cases(
             if cost is None:
                 return outcomes, "cost_unavailable"
             spent += cost
-            if spent >= budget_usd:
+            if spent > budget_usd:
                 return outcomes, "estimated_budget"
 
     return outcomes, "case_limit" if len(outcomes) < len(cases) else None
@@ -130,10 +130,7 @@ def summarize(cases: tuple[Case, ...], outcomes: list[Outcome]) -> dict:
             "rate": count / len(group) if group else None,
         }
 
-    times = [outcome.latency_seconds for outcome in outcomes]
-    with_usage = [outcome.usage for outcome in outcomes if outcome.usage is not None]
-    costs = [outcome.cost_usd for outcome in outcomes if outcome.cost_usd is not None]
-    return {
+    protocol_rates = {
         "analytical_accuracy": rate(analytical, "correct"),
         "valid_sql_rate": rate(analytical, "sql_valid"),
         "execution_rate": rate(analytical, "executed"),
@@ -141,11 +138,34 @@ def summarize(cases: tuple[Case, ...], outcomes: list[Outcome]) -> dict:
         "overall_success": rate(cases, "correct"),
         "known_analytical_accuracy": rate(tuple(case for case in analytical if case.known), "correct"),
         "unseen_analytical_accuracy": rate(tuple(case for case in analytical if not case.known), "correct"),
+    }
+    observed_rates = {
+        name: {
+            "numerator": metric["numerator"],
+            "denominator": metric["attempted"],
+            "rate": metric["numerator"] / metric["attempted"] if metric["attempted"] else None,
+        }
+        for name, metric in protocol_rates.items()
+    }
+    not_run = [case.id for case in cases if case.id not in by_id]
+    attempted_cases = len(cases) - len(not_run)
+    times = [outcome.latency_seconds for outcome in outcomes]
+    with_usage = [outcome.usage for outcome in outcomes if outcome.usage is not None]
+    costs = [outcome.cost_usd for outcome in outcomes if outcome.cost_usd is not None]
+    return {
+        **protocol_rates,
+        "coverage": {
+            "attempted_cases": attempted_cases,
+            "protocol_cases": len(cases),
+            "rate": attempted_cases / len(cases) if cases else None,
+        },
+        "observed_rates": observed_rates,
         "failure_counts": {
             stage: sum(outcome.failure_stage == stage for outcome in outcomes)
             for stage in ("generation", "validation", "execution", "comparison")
         },
-        "not_run": [case.id for case in cases if case.id not in by_id],
+        "incorrect": [case.id for case in cases if case.id in by_id and not by_id[case.id].correct],
+        "not_run": not_run,
         "calls": sum(outcome.calls for outcome in outcomes),
         "latency_seconds": {
             "mean": mean(times), "median": median(times),
@@ -267,8 +287,19 @@ def main(argv: list[str] | None = None) -> int:
             outcomes, stop = run_cases(cases, expected, frame, FixtureResponses(fixtures))
 
         summary = summarize(cases, outcomes)
+        if stop is None:
+            run_status = "complete"
+        elif stop == "case_limit":
+            run_status = "requested_partial"
+        else:
+            run_status = "interrupted"
+        exit_code = (
+            {"complete": 0, "requested_partial": 3, "interrupted": 4}[run_status]
+            if args.live else int(summary["overall_success"]["numerator"] != len(cases))
+        )
         report = {
-            "metadata": metadata, "stop_reason": stop, "summary": summary,
+            "metadata": metadata, "run_status": run_status, "stop_reason": stop,
+            "exit_code": exit_code, "summary": summary,
             "reference_answers": [
                 {"case": asdict(case), "columns": case.columns, "rows": expected[case.id]} for case in cases
             ],
@@ -283,9 +314,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(str(exc))
 
     print("OFFLINE: respuestas simuladas, cero llamadas a OpenAI." if not args.live else "LIVE: respuestas del proveedor.")
+    print(f"Estado: {run_status}" + (f" ({stop})" if stop else ""))
     print(json.dumps(_json_safe(summary), ensure_ascii=False, indent=2))
     print(f"Informe: {output}")
-    return int(not args.live and summary["overall_success"]["numerator"] != len(cases))
+    return exit_code
 
 
 if __name__ == "__main__":

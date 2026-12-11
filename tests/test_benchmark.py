@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -7,7 +8,7 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
-from openai import OpenAI
+from openai import InternalServerError, OpenAI, RateLimitError
 
 from campaignlens import benchmark, db, llm_client
 from campaignlens.analysis import AnalysisResult
@@ -137,7 +138,7 @@ def test_generation_and_execution_failures_are_distinct(minimal_frame):
     [
         ({"error": {"message": "fake-secret-provider-detail"}}, 429, "quota_or_rate_limit"),
         ({"error": {"message": "fake-secret-provider-detail"}}, 401, "provider_access"),
-        ({"error": {"message": "fake-secret-provider-detail"}}, 500, "cost_unavailable"),
+        ({"error": {"message": "fake-secret-provider-detail"}}, 500, "provider_error"),
     ],
 )
 def test_provider_failures_stop_metered_run_without_leaking_details(minimal_frame, payload, status_code, stop_reason):
@@ -226,3 +227,125 @@ def test_cli_default_is_offline_and_report_separates_simulated_metrics(tmp_path,
     assert len(report["reference_answers"]) == len(report["outcomes"]) == 20
     assert not (tmp_path / "benchmark-results/live").exists()
     constructor.assert_not_called()
+
+
+@pytest.fixture
+def live_cli_fixture(tmp_path, monkeypatch):
+    source = benchmark.ROOT / "data"
+    (tmp_path / "data").mkdir()
+    for name in ("demo_campaigns.csv", "benchmark_cases.json", "benchmark_offline_sql.json"):
+        (tmp_path / "data" / name).write_bytes((source / name).read_bytes())
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    _, cases = benchmark.load_manifest(tmp_path)
+    queries = json.loads((source / "benchmark_offline_sql.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(benchmark, "ROOT", tmp_path)
+    monkeypatch.setattr(benchmark, "_git", lambda *_: "test")
+    monkeypatch.setattr(benchmark, "reserve_for", lambda _: Decimal("0.01"))
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-only")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.2-sol")
+    monkeypatch.setattr(llm_client, "OpenAI", Mock(side_effect=AssertionError("Unmetered provider call.")))
+
+    def run(*, limit, budget, fault=None, wrong_answer=False):
+        proposals = {case.question: queries.get(case.id) for case in cases}
+        if wrong_answer:
+            proposals[cases[1].question] = queries["A03"]
+        fixture = FixtureResponses(proposals)
+        requests = []
+
+        def create(**kwargs):
+            requests.append(kwargs)
+            if len(requests) == 3 and fault in {"quota_or_rate_limit", "provider_error"}:
+                status_code, error = (429, RateLimitError) if fault == "quota_or_rate_limit" else (500, InternalServerError)
+                response = httpx2.Response(
+                    status_code, request=httpx2.Request("POST", "https://example.test/v1/responses"),
+                )
+                raise error("simulated failure", response=response, body=None)
+            response = fixture.create(**kwargs)
+            response.model = "gpt-6.2-sol"
+            response.service_tier = "default"
+            if len(requests) != 3 or fault != "cost_unavailable":
+                input_tokens = 6000 if len(requests) == 3 and fault == "budget_overrun" else 5000
+                response.usage = SimpleNamespace(
+                    input_tokens=input_tokens, output_tokens=0,
+                    input_tokens_details=SimpleNamespace(cached_tokens=0, cache_write_tokens=0),
+                )
+            return response
+
+        constructor = Mock(return_value=nullcontext(SimpleNamespace(responses=SimpleNamespace(create=create))))
+        monkeypatch.setattr(benchmark, "OpenAI", constructor)
+        output = tmp_path / "benchmark-results/live"
+        output.mkdir(parents=True, exist_ok=True)
+        archived = output / "previous.json"
+        archived.write_text('{"saved": true}', encoding="utf-8")
+
+        code = benchmark.main(["--live", "--max-cases", str(limit), "--budget-usd", budget])
+
+        path, = (path for path in output.glob("*.json") if path != archived)
+        assert json.loads(archived.read_text(encoding="utf-8")) == {"saved": True}
+        report = json.loads(path.read_text(encoding="utf-8"))
+        assert report["exit_code"] == code
+        assert len(requests) == report["summary"]["calls"] == len(report["outcomes"])
+        return code, report
+
+    return run
+
+
+def test_live_cli_completed_protocol_at_the_budget_boundary(live_cli_fixture):
+    code, report = live_cli_fixture(limit=20, budget="0.20")
+    assert code == 0 and report["run_status"] == "complete" and report["stop_reason"] is None
+    summary = report["summary"]
+    assert summary["coverage"] == {"attempted_cases": 20, "protocol_cases": 20, "rate": 1.0}
+    assert summary["observed_rates"]["overall_success"] == {"numerator": 20, "denominator": 20, "rate": 1.0}
+    assert summary["not_run"] == summary["incorrect"] == []
+
+
+def test_live_cli_requested_partial_separates_incorrect_from_not_run(live_cli_fixture):
+    code, report = live_cli_fixture(limit=3, budget="0.03", wrong_answer=True)
+    assert code == 3 and report["run_status"] == "requested_partial" and report["stop_reason"] == "case_limit"
+    summary = report["summary"]
+    assert summary["coverage"] == {"attempted_cases": 3, "protocol_cases": 20, "rate": 0.15}
+    assert summary["analytical_accuracy"] == {"numerator": 2, "denominator": 16, "attempted": 3, "rate": 0.125}
+    assert summary["observed_rates"]["analytical_accuracy"] == {"numerator": 2, "denominator": 3, "rate": 2 / 3}
+    assert summary["observed_rates"]["correct_out_of_scope_rate"]["rate"] is None
+    assert summary["incorrect"] == ["A02"]
+    assert len(summary["not_run"]) == 17 and summary["not_run"][0] == "A04"
+    assert summary["failure_counts"]["comparison"] == 1
+
+
+def test_live_cli_zero_requests_preserves_report_and_has_undefined_observed_rates(live_cli_fixture):
+    code, report = live_cli_fixture(limit=20, budget="0.009")
+    assert code == 4 and report["run_status"] == "interrupted" and report["stop_reason"] == "estimated_budget"
+    summary = report["summary"]
+    assert summary["coverage"] == {"attempted_cases": 0, "protocol_cases": 20, "rate": 0.0}
+    assert summary["overall_success"]["rate"] == 0.0
+    assert all(rate == {"numerator": 0, "denominator": 0, "rate": None} for rate in summary["observed_rates"].values())
+    assert len(summary["not_run"]) == 20 and not summary["incorrect"]
+    assert summary["latency_seconds"] is None
+    assert len(report["reference_answers"]) == 20
+
+
+def test_live_cli_reports_cost_overrun_on_the_last_requested_case(live_cli_fixture):
+    code, report = live_cli_fixture(limit=3, budget="0.03", fault="budget_overrun")
+    assert code == 4 and report["run_status"] == "interrupted" and report["stop_reason"] == "estimated_budget"
+    assert report["summary"]["estimated_cost_usd"] == "0.032"
+    assert len(report["outcomes"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("reason", "budget", "attempted", "incorrect"),
+    [
+        ("quota_or_rate_limit", "1", 3, ["A03"]),
+        ("provider_error", "1", 3, ["A03"]),
+        ("cost_unavailable", "1", 3, []),
+        ("estimated_budget", "0.025", 2, []),
+    ],
+)
+def test_live_cli_interruption_after_several_cases_preserves_progress(live_cli_fixture, reason, budget, attempted, incorrect):
+    code, report = live_cli_fixture(limit=5, budget=budget, fault=reason)
+    assert code == 4 and report["run_status"] == "interrupted" and report["stop_reason"] == reason
+    summary = report["summary"]
+    assert summary["coverage"]["attempted_cases"] == attempted
+    assert summary["incorrect"] == incorrect
+    assert len(summary["not_run"]) == 20 - attempted and f"A{attempted + 1:02}" in summary["not_run"]
+    assert summary["observed_rates"]["overall_success"]["numerator"] == attempted - len(incorrect)
+    assert [outcome["id"] for outcome in report["outcomes"]] == [f"A{i:02}" for i in range(1, attempted + 1)]

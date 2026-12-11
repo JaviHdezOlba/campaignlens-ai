@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
-from openai import AuthenticationError, PermissionDeniedError, RateLimitError
+from openai import APIError, AuthenticationError, PermissionDeniedError, RateLimitError
 
 from campaignlens.llm_client import MAX_OUTPUT_TOKENS, SYSTEM_PROMPT, SQLGenerationResult
 
@@ -124,9 +124,14 @@ class RecordedResponses:
         except (AuthenticationError, PermissionDeniedError):
             self.stop_reason = "provider_access"
             raise
+        except (APIError, json.JSONDecodeError):
+            self.stop_reason = "provider_error"
+            raise
         provider_error = getattr(response, "error", None)
         if getattr(provider_error, "code", None) in {"rate_limit_exceeded", "insufficient_quota"}:
             self.stop_reason = "quota_or_rate_limit"
+        elif provider_error is not None or getattr(response, "status", None) == "failed":
+            self.stop_reason = "provider_error"
         self.usage = _read_usage(response)
         self.model = getattr(response, "model", None)
         self.tier = getattr(response, "service_tier", None)
