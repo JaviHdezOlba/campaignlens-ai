@@ -20,6 +20,7 @@ class AnalysisResult:
     columns: tuple[str, ...] = ()
     rows: tuple[tuple[object, ...], ...] = ()
     message: str = ""
+    error_stage: Literal["generation", "validation", "execution"] | None = None
 
 
 def analyze_question(
@@ -28,7 +29,7 @@ def analyze_question(
     try:
         proposal = generate_sql(question, client=client)
     except LLMError as exc:
-        return AnalysisResult("error", message=str(exc))
+        return AnalysisResult("error", message=str(exc), error_stage="generation")
 
     if proposal.status == "out_of_scope":
         return AnalysisResult(
@@ -42,9 +43,11 @@ def analyze_question(
         # execute_query invokes validate_sql before opening the DuckDB connection.
         result = execute_query(frame, sql)
     except SQLValidationError:
-        return AnalysisResult("error", message="El motor bloqueó el SQL generado. Reformula la pregunta.")
+        return AnalysisResult(
+            "error", message="El motor bloqueó el SQL generado. Reformula la pregunta.", error_stage="validation",
+        )
     except QueryExecutionError as exc:
-        return AnalysisResult("error", sql=sql, message=str(exc))
+        return AnalysisResult("error", sql=sql, message=str(exc), error_stage="execution")
 
     if not result.rows:
         return AnalysisResult("empty", sql=sql, columns=result.columns, message="La consulta no devolvió filas.")

@@ -1,0 +1,18 @@
+{
+  "A01": "SELECT campaign, SUM(spend) AS investment FROM campaigns GROUP BY campaign ORDER BY investment DESC, campaign LIMIT 1",
+  "A02": "SELECT SUM(clicks) / NULLIF(SUM(impressions), 0) AS click_rate, channel FROM campaigns GROUP BY channel HAVING SUM(impressions) > 0 ORDER BY click_rate DESC, channel LIMIT 1",
+  "A03": "SELECT SUM(spend) AS january_total FROM campaigns WHERE date >= DATE '2026-01-01' AND date < DATE '2026-02-01'",
+  "A04": "SELECT channel, SUM(revenue) / NULLIF(SUM(spend), 0) AS return_ratio FROM campaigns GROUP BY channel HAVING SUM(spend) > 0 ORDER BY return_ratio DESC, channel LIMIT 1",
+  "A05": "SELECT SUM(impressions) AS n FROM campaigns",
+  "A06": "SELECT SUM(clicks) AS n FROM campaigns",
+  "A07": "SELECT SUM(revenue) AS income FROM campaigns",
+  "A08": "SELECT channel, SUM(spend) / NULLIF(SUM(clicks), 0) AS cost FROM campaigns GROUP BY channel HAVING SUM(clicks) > 0 ORDER BY cost, channel LIMIT 1",
+  "A09": "SELECT campaign, SUM(spend) / NULLIF(SUM(leads), 0) AS cost FROM campaigns GROUP BY campaign ORDER BY campaign DESC",
+  "A10": "SELECT channel, SUM(spend) / NULLIF(SUM(conversions), 0) AS cost FROM campaigns GROUP BY channel",
+  "A11": "SELECT channel, SUM(spend) AS investment FROM campaigns GROUP BY channel ORDER BY investment DESC, channel",
+  "A12": "SELECT CAST(DATE_TRUNC('month', date) AS DATE) AS period, SUM(revenue) AS income FROM campaigns WHERE date >= DATE '2026-01-01' AND date < DATE '2027-01-01' GROUP BY DATE_TRUNC('month', date) ORDER BY period",
+  "A13": "SELECT SUM(spend) AS investment FROM campaigns WHERE channel = 'Social' AND date >= DATE '2026-02-01' AND date < DATE '2026-03-01'",
+  "A14": "SELECT campaign, SUM(conversions) AS results FROM campaigns GROUP BY campaign ORDER BY results DESC, campaign LIMIT 1",
+  "A15": "SELECT channel, 100.0 * SUM(conversions) / NULLIF(SUM(leads), 0) AS rate_percent FROM campaigns GROUP BY channel",
+  "A16": "SELECT COUNT(*) AS n FROM campaigns"
+}

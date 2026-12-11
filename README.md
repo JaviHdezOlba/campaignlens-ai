@@ -125,6 +125,10 @@ Questions are limited to 500 characters. The request has a 2,048 output-token bu
 - Brief deterministic explanations cover clearly identified rankings and single spend or revenue totals, with separate messages for empty results and out-of-scope questions. Other successful results receive a neutral message. Explanations use the returned rows and SQL structure and run locally.
 - Automatic Plotly charts show bars for a category and a numeric measure, or lines for a date and a numeric measure. Charts require at least two defined values and distinct dimension values. The bar chart is capped at 30 categories for readability. Ambiguous shapes and integers beyond exact browser precision stay in the table.
 
+## F4 reproducible evaluation
+
+`python -m campaignlens.benchmark` runs the fixed 20-question suite offline with a simulated provider, an independent Pandas oracle and the standard SQL execution pipeline. It writes the reference answers and per-case outcomes to `benchmark-results/offline/`. The live benchmark requires explicit cost authorization and a separate command. [Evaluation protocol, reference results and live command](docs/F4_EVALUATION.md)
+
 ## Structure
 
 ```text
@@ -154,7 +158,7 @@ AGENTS.md                    Instructions for Codex
 - DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
 - DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
 - OpenAI receives the question and static schema, metric definitions and SQL instructions. The CSV, original rows and query results stay local. The request sets `store=false`. Keep the key out of GitHub and avoid including sensitive data in a question. `.env.example` documents the variables and the app reads the process environment.
-- The F2B live checks covered five cases. SQL accuracy across a fixed question set remains to be measured in F4. Deployment, slides and the demonstration video are pending.
+- The F2B live checks covered five cases. The F4 benchmark has been verified offline. Live-model accuracy on the fixed set, deployment, slides and the demonstration video are pending.
 
 ## TFM submission requirements and outstanding work
 

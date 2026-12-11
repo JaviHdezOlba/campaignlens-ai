@@ -1,0 +1,81 @@
+# Evaluación F4 de CampaignLens AI
+
+## Protocolo congelado
+
+- **Muestra.** 20 preguntas fijas en [benchmark_cases.json](../data/benchmark_cases.json). Son 16 analíticas y cuatro fuera de alcance. A01–A03 aparecen en los ejemplos del prompt. A04–A16 son las otras preguntas analíticas. Las cinco comprobaciones reales de integración de F2B pertenecen a una fase anterior.
+- **Datos.** Los 840 registros sintéticos de [demo_campaigns.csv](../data/demo_campaigns.csv), generados con semilla 2026. SHA-256 con finales de línea LF `397d3820a29a1908e54560046eb384a7ee206d8003fe1754fd6926d100d46610`. Los bytes medidos en Windows con CRLF tienen huella `f921317c2587359972a2c27a9080bb60a55b5593c5ab9217c9177b74eea0dffb`. La ejecución registra ambas huellas y rechaza cambios de contenido.
+- **Código y prompt.** Base F3 `146bcb2c3501b2fbf1cc6d921848d5ba95ffcc08`. Cada informe registra el commit efectivo, si había cambios locales, las huellas SHA-256 del código y los manifiestos, las versiones de Python y dependencias y la fecha UTC. El hash del prompt congelado es `bbe0741eac45e082095c25e5b519afb293894ab5051a3748ad2248dd8a88b9dc`.
+
+El [oráculo Pandas](../src/campaignlens/benchmark_oracle.py) lee el CSV congelado de forma independiente, aplica filtros con inicio inclusivo y fin exclusivo y usa agrupaciones y sumas para los totales y ratios. Un denominador cero produce un valor indefinido y el grupo se excluye de los rankings. En caso de empate, el orden usa el nombre de la dimensión ascendente. Los meses se representan por su primer día.
+
+## Comparación y métricas
+
+El benchmark invoca `analyze_question()`, el mismo flujo de la aplicación. La comparación reconoce la dimensión y la métrica por la expresión SQL de salida, acepta alias distintos y reordena las columnas por significado. Exige todas las filas, claves únicas y valores correctos. A11 exige además el orden solicitado. Las demás tablas se comparan por clave, incluida la serie mensual. Se aceptan fechas de primer día o timestamps equivalentes a medianoche. Las tasas pueden venir como fracciones o como porcentajes si la expresión multiplica la fórmula por 100.
+
+Los recuentos se comparan exactamente. Para importes y ratios se usa `math.isclose` con tolerancia relativa de `1e-10` y absoluta de `1e-9`. Absorben diferencias de representación y agregación en coma flotante entre Pandas y DuckDB. Incluso para el total de ingresos, la tolerancia queda por debajo de un céntimo. El comparador recibe los valores de DuckDB con su precisión original. `NULL` solo equivale a `None`.
+
+| Métrica | Denominador | Numerador |
+|---|---:|---|
+| Exactitud analítica | 16 | Casos que coinciden con el oráculo |
+| SQL válido | 16 | Propuestas aceptadas por el validador F2A |
+| Ejecución | 16 | Consultas completadas por DuckDB, incluidas las vacías |
+| Rechazo correcto | 4 | Estado `out_of_scope` sin SQL ni filas |
+| Éxito global | 20 | Casos con el comportamiento esperado |
+| Exactitud de ejemplos conocidos | 3 | Coincidencias en A01–A03 |
+| Exactitud del resto analítico | 13 | Coincidencias en A04–A16 |
+
+El informe separa fallos de generación, validación, ejecución y comparación. Un error de API o un SQL bloqueado queda fuera del numerador de rechazo correcto. En una ejecución parcial, los denominadores siguen siendo los del protocolo y el informe indica los casos intentados y los pendientes. Las pruebas deterministas de seguridad comprueban por separado que SQL inválido, sentencias múltiples y operaciones prohibidas se detienen antes de abrir DuckDB.
+
+La latencia por caso empieza justo antes del flujo de análisis e incluye generación, validación, ejecución y comparación, según las etapas alcanzadas. La carga del CSV, el cálculo previo del oráculo y la escritura del informe están fuera de la medición. El P95 usa interpolación lineal inclusiva, con posición `0,95 × (n−1)` sobre los tiempos ordenados. Se publican media, mediana, P95 y máximo.
+
+## Ejecución offline y resultados del oráculo
+
+Desde la raíz del repositorio:
+
+```powershell
+python -m campaignlens.benchmark
+python -m pytest -q -W error
+```
+
+El benchmark offline inyecta [respuestas simuladas](../data/benchmark_offline_sql.json) sin usar credenciales y ejecuta el validador y DuckDB reales. Los 20 casos coincidieron con el oráculo. Fueron 16/16 consultas analíticas correctas, válidas y ejecutadas, y 4/4 rechazos programados. La separación fue 3/3 ejemplos del prompt y 13/13 preguntas analíticas restantes. Estas son verificaciones de los componentes, sin medición del modelo real, uso de tokens ni coste de proveedor. Los informes locales se escriben en `benchmark-results/offline/`.
+
+En la ejecución local de cierre, la media fue 25,46 ms, la mediana 28,95 ms, el P95 35,25 ms y el máximo 64,88 ms. Las cifras corresponden al flujo local con respuestas simuladas.
+
+| Caso | Referencia calculada con Pandas |
+|---|---|
+| A01 | Brand - Search, 59.450,79 € |
+| A02 | Search, 5,71385364 % |
+| A03 | 21.611,85 € |
+| A04 | Search, 4,01051058x |
+| A05 | 6.083.460 impresiones |
+| A06 | 148.585 clics |
+| A07 | 628.462,49 € |
+| A08 | Social, 1,27484018 €/clic |
+| A09 | 8 campañas. Brand - Display 18,41180055 · Brand - Search 9,29499531 · Brand - Social 13,08608231 · Brand - Video 12,53019536 · Prospecting - Display 16,76162242 · Prospecting - Search 8,99880987 · Prospecting - Social 11,35875000 · Prospecting - Video 13,76559343 €/lead |
+| A10 | Display 101,05614754 · Search 30,75037620 · Social 56,97090909 · Video 52,25822222 €/conversión |
+| A11 | Search 115.252,41 €, Social 45.747,64 €, Video 21.164,58 €, Display 12.328,85 €, en ese orden |
+| A12 | Enero 75.511,65 €, febrero 46.713,20 €, marzo 57.402,61 €, abril 58.835,54 €, mayo 61.889,70 €, junio 62.665,37 €, julio 60.658,49 €, agosto 62.590,79 €, septiembre 52.512,12 €, octubre 65.524,91 €, noviembre 24.158,11 € |
+| A13 | 4.032,45 € |
+| A14 | Brand - Search, 1.936 conversiones |
+| A15 | Display 17,42857143 %, Search 29,75311582 %, Social 21,45337964 %, Video 25,13966480 % |
+| A16 | 840 registros |
+| O17–O20 | Fuera de alcance por predicción, causalidad, variable inexistente e instrucción prohibida, respectivamente |
+
+El JSON conserva todas las filas de referencia y los valores usados en la comparación. La tabla de este documento redondea únicamente para lectura.
+
+## Ejecución live, pendiente de autorización
+
+Con autorización específica de coste y `OPENAI_API_KEY` en el entorno, y tras revisar si las tarifas publicadas siguen vigentes:
+
+```powershell
+$env:OPENAI_MODEL = 'gpt-6.2-sol'
+python -m campaignlens.benchmark --live --max-cases 20 --budget-usd 0.75
+```
+
+El modo live requiere los dos límites explícitos y usa Responses en el nivel Standard solicitado, `store=False`, sin reintentos y con un máximo de una petición secuencial por caso. Se detiene si el cargo estimado acumulado más la reserva del siguiente caso supera el presupuesto, si hay error de cuota, límite de uso o acceso, o si falta información para estimar el coste. La reserva usa los bytes UTF-8 del prompt, pregunta y esquema serializados, más 1.024 tokens de margen y el máximo de salida. Como estimación conservadora aplica la tarifa de escritura de caché de 12 h a toda esa entrada. El límite es presupuestario y aproximado. OpenAI determina la factura real.
+
+Los tokens se leen de `response.usage`. Las tarifas Standard consultadas el **11 de diciembre de 2026** para GPT-6.2 Sol son 2 USD por millón de tokens de entrada, 0,10 USD de lectura en caché, 2,50 USD de escritura a 30 min, 5 USD de escritura a 12 h y 10 USD de salida. Se recoge el modelo y nivel reportados por caso. Si falta el desglose de uso o las tarifas aplicables, el coste aparece como no disponible. Los resultados live se guardan en `benchmark-results/live/`. Los informes contienen el SQL ejecutado o entregado a DuckDB, sus resultados sintéticos y métricas estructuradas. Las credenciales y las cabeceras quedan fuera del informe. [Tarifa del modelo](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Contabilidad de caché](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+## Alcance de las conclusiones
+
+La evaluación real sigue pendiente. Los 20 casos caracterizan este dataset y estas preguntas. El comparador es conservador con las expresiones SQL equivalentes que quedan fuera de las formas semánticas reconocidas, y la coincidencia se mide sobre un único dataset congelado. El grupo de preguntas ajenas al prompt contiene 13 casos analíticos y cuatro fuera de alcance. Tampoco constituye una muestra independiente de todas las pruebas de desarrollo.

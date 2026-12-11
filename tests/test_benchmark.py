@@ -1,0 +1,228 @@
+from dataclasses import replace
+from datetime import date, datetime
+from decimal import Decimal
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import httpx2
+import pytest
+from openai import OpenAI
+
+from campaignlens import benchmark, db, llm_client
+from campaignlens.analysis import AnalysisResult
+from campaignlens.benchmark_client import FixtureResponses, Usage, estimated_cost
+from campaignlens.benchmark_compare import compare
+from campaignlens.benchmark_oracle import Case, reference_rows
+
+
+def _result(sql, columns, rows, status="success"):
+    return AnalysisResult(status, sql, columns, rows)
+
+
+def test_alias_projection_order_and_percent_scale_are_semantic():
+    case = Case("A02", "question", "analytical", metric="ctr", dimension="channel")
+    expected = (("Search", 0.051234),)
+    sql = "SELECT 100 * SUM(clicks) / NULLIF(SUM(impressions), 0) alias, channel label FROM campaigns"
+    result = _result(sql, ("alias", "label"), ((5.123400000001, "Search"),))
+    assert compare(case, expected, result) is None
+    assert compare(case, expected, replace(result, rows=((5.12, "Search"),))) == "wrong_values"
+
+
+def test_month_key_is_date_and_alias_has_no_semantic_weight():
+    case = Case("A12", "question", "analytical", metric="revenue", dimension="month")
+    sql = "SELECT DATE_TRUNC('month', date) AS x, SUM(revenue) AS y FROM campaigns"
+    expected = ((date(2026, 1, 1), 10.25), (date(2026, 2, 1), 9.0))
+    result = _result(sql, ("x", "y"), ((datetime(2026, 2, 1), 9.0), (date(2026, 1, 1), 10.25)))
+    assert compare(case, expected, result) is None
+    assert compare(case, expected, replace(result, rows=(("2026-01", 10.25), (date(2026, 2, 1), 9)))) == "wrong_keys"
+
+
+@pytest.mark.parametrize(
+    ("rows", "reason"),
+    [
+        ((("Alpha", 25),), "wrong_row_count"),
+        ((("Alpha", 25), ("Alpha", 25)), "wrong_keys"),
+        ((("Alpha", 25), ("Other", 20)), "wrong_keys"),
+        ((("Beta", 20), ("Alpha", 25)), "wrong_order"),
+        ((("Alpha", 25), ("Beta", 21)), "wrong_values"),
+    ],
+)
+def test_shape_completeness_dimension_and_order(rows, reason):
+    case = Case("A11", "question", "analytical", metric="spend", dimension="channel", order="desc")
+    sql = "SELECT channel, SUM(spend) AS investment FROM campaigns GROUP BY channel"
+    expected = (("Alpha", 25), ("Beta", 20))
+    assert compare(case, expected, _result(sql, ("channel", "investment"), rows)) == reason
+
+
+@pytest.mark.parametrize("sql", ["SELECT SUM(clicks) AS n FROM campaigns", "SELECT 840 AS n FROM campaigns"])
+def test_coincident_numbers_cannot_replace_the_expected_metric(sql):
+    case = Case("A16", "question", "analytical", metric="row_count")
+    assert compare(case, ((840,),), _result(sql, ("n",), ((840,),))) == "wrong_columns"
+
+
+def test_counts_use_exact_equality_and_null_is_not_zero():
+    count = Case("A16", "question", "analytical", metric="row_count")
+    sql = "SELECT COUNT(*) AS n FROM campaigns"
+    assert compare(count, ((840,),), _result(sql, ("n",), ((840.0,),))) is None
+    assert compare(count, ((840,),), _result(sql, ("n",), ((840.000000001,),))) == "wrong_values"
+
+    cost = Case("A09", "question", "analytical", metric="cpl", dimension="campaign")
+    sql = "SELECT campaign, SUM(spend) / NULLIF(SUM(leads), 0) AS v FROM campaigns"
+    expect = (("Brand", None),)
+    assert compare(cost, expect, _result(sql, ("campaign", "v"), expect)) is None
+    assert compare(cost, expect, _result(sql, ("campaign", "v"), (("Brand", 0),))) == "wrong_values"
+    assert compare(cost, (), _result(sql, ("campaign", "v"), (), status="empty")) is None
+
+
+def test_empty_result_counts_as_execution_but_is_wrong_for_nonempty_reference(minimal_frame):
+    case = Case("A09", "question", "analytical", metric="cpl", dimension="campaign")
+    sql = "SELECT campaign, SUM(spend)/NULLIF(SUM(leads), 0) AS v FROM campaigns WHERE campaign = 'unknown' GROUP BY campaign"
+    expected = {case.id: reference_rows(case, minimal_frame)}
+    outcome, = benchmark.run_cases((case,), expected, minimal_frame, FixtureResponses({case.question: sql}))[0]
+    assert outcome.status == "empty" and outcome.sql_valid and outcome.executed
+    assert not outcome.correct and outcome.comparison == "wrong_row_count"
+
+
+def test_out_of_scope_requires_semantic_refusal_and_no_sql(minimal_frame, monkeypatch):
+    case = Case("O20", "request", "out_of_scope")
+    connect = Mock(side_effect=AssertionError("Refusal or blocked SQL must not reach DuckDB."))
+    monkeypatch.setattr(db.duckdb, "connect", connect)
+    expected = {case.id: ()}
+    outcome, = benchmark.run_cases((case,), expected, minimal_frame, FixtureResponses({case.question: None}))[0]
+    assert outcome.correct and not outcome.sql_valid and not outcome.executed
+    assert compare(case, (), AnalysisResult("out_of_scope", sql="SELECT spend FROM campaigns")) == "expected_out_of_scope"
+    blocked = FixtureResponses({case.question: "DROP TABLE campaigns"})
+    outcome, = benchmark.run_cases((case,), expected, minimal_frame, blocked)[0]
+    assert not outcome.correct and outcome.failure_stage == "validation"
+    connect.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "sql", ["SELECT FROM", "SELECT spend FROM campaigns; DROP TABLE campaigns", "SELECT * FROM other_table"],
+)
+def test_invalid_or_unauthorized_sql_never_reaches_duckdb(minimal_frame, monkeypatch, sql):
+    case = Case("A03", "request", "analytical", metric="spend")
+    connect = Mock(side_effect=AssertionError("DuckDB cannot receive prohibited SQL."))
+    monkeypatch.setattr(db.duckdb, "connect", connect)
+    outcome, = benchmark.run_cases(
+        (case,), {case.id: ((250.0,),)}, minimal_frame, FixtureResponses({case.question: sql}),
+    )[0]
+    assert outcome.failure_stage == "validation" and not outcome.sql_valid and not outcome.executed
+    connect.assert_not_called()
+
+
+def test_generation_and_execution_failures_are_distinct(minimal_frame):
+    cases = (
+        Case("A03", "incomplete", "analytical", metric="spend"),
+        Case("A07", "wrong type", "analytical", metric="revenue"),
+    )
+    fixture = FixtureResponses({"wrong type": "SELECT SUM(campaign) FROM campaigns"})
+
+    def create(**kwargs):
+        if kwargs["input"][0]["content"] == "incomplete":
+            return SimpleNamespace(status="incomplete", output=[])
+        return fixture.create(**kwargs)
+
+    outcomes, _ = benchmark.run_cases(
+        cases, {"A03": ((250.0,),), "A07": ((580.0,),)}, minimal_frame, SimpleNamespace(create=create),
+    )
+    assert [outcome.failure_stage for outcome in outcomes] == ["generation", "execution"]
+    assert [outcome.sql_valid for outcome in outcomes] == [False, True]
+    assert not any(outcome.executed for outcome in outcomes)
+
+
+@pytest.mark.parametrize(
+    ("payload", "status_code", "stop_reason"),
+    [
+        ({"error": {"message": "fake-secret-provider-detail"}}, 429, "quota_or_rate_limit"),
+        ({"error": {"message": "fake-secret-provider-detail"}}, 401, "provider_access"),
+        ({"error": {"message": "fake-secret-provider-detail"}}, 500, "cost_unavailable"),
+    ],
+)
+def test_provider_failures_stop_metered_run_without_leaking_details(minimal_frame, payload, status_code, stop_reason):
+    cases = tuple(Case(f"A{i}", f"question {i}", "analytical", metric="spend") for i in range(2))
+    calls = []
+
+    def dispatch(request):
+        calls.append(request)
+        body = json.loads(request.content)
+        assert body["store"] is False and body["service_tier"] == "default"
+        return httpx2.Response(status_code, json=payload)
+
+    with OpenAI(
+        api_key="fixture-only", base_url="https://example.test/v1", max_retries=0,
+        http_client=httpx2.Client(transport=httpx2.MockTransport(dispatch)),
+    ) as client:
+        outcomes, stop = benchmark.run_cases(
+            cases, {case.id: ((250.0,),) for case in cases}, minimal_frame,
+            client.responses, budget_usd=Decimal("1"),
+        )
+    assert stop == stop_reason and len(calls) == 1
+    assert outcomes[0].failure_stage == "generation" and outcomes[0].cost_usd is None
+    assert "fake-secret-provider-detail" not in repr(outcomes)
+
+
+def test_verified_price_accounts_for_cache_reads_and_writes():
+    usage = Usage(12000, 100, 4000, 7000, 3000, 4000)
+    assert estimated_cost(usage, "gpt-6.2-sol", "default") == Decimal("0.0309")
+    assert estimated_cost(usage, "gpt-6.2-sol-2026-11-18", "default") == Decimal("0.0309")
+    assert estimated_cost(usage, "other-model", "default") is None
+    assert estimated_cost(usage, "gpt-6.2-sol", "fast") is None
+    assert estimated_cost(replace(usage, cached_input_tokens=None), "gpt-6.2-sol", "default") is None
+    assert estimated_cost(replace(usage, write_12h_tokens=None), "gpt-6.2-sol", "default") is None
+
+
+def test_budget_blocks_the_next_call_and_summary_keeps_fixed_denominators(minimal_frame, monkeypatch):
+    cases = tuple(Case(f"A{i}", f"question {i}", "analytical", metric="spend") for i in range(2))
+    fixture = FixtureResponses({case.question: "SELECT SUM(spend) FROM campaigns" for case in cases})
+    expected = {case.id: ((250.0,),) for case in cases}
+    monkeypatch.setattr(benchmark, "reserve_for", lambda _: Decimal("0.02"))
+
+    def create(**kwargs):
+        response = fixture.create(**kwargs)
+        response.usage = SimpleNamespace(
+            input_tokens=5000, output_tokens=0,
+            input_tokens_details=SimpleNamespace(cached_tokens=0, cache_write_tokens=0),
+        )
+        response.model = "gpt-6.2-sol"
+        response.service_tier = "default"
+        return response
+
+    responses = SimpleNamespace(create=Mock(side_effect=create))
+    assert benchmark.run_cases(cases, expected, minimal_frame, responses, budget_usd=Decimal(".01")) == (
+        [], "estimated_budget",
+    )
+    responses.create.assert_not_called()
+    outcomes, stop = benchmark.run_cases(cases, expected, minimal_frame, responses, budget_usd=Decimal(".025"))
+    assert stop == "estimated_budget"
+    responses.create.assert_called_once()
+    summary = benchmark.summarize(cases, outcomes)
+    assert summary["analytical_accuracy"] == {"numerator": 1, "denominator": 2, "attempted": 1, "rate": 0.5}
+    assert summary["not_run"] == [cases[1].id]
+    assert summary["usage"]["input_tokens"] == 5000 and summary["estimated_cost_usd"] == Decimal("0.01")
+
+
+def test_cli_default_is_offline_and_report_separates_simulated_metrics(tmp_path, monkeypatch):
+    (tmp_path / "data").mkdir()
+    for name in ("demo_campaigns.csv", "benchmark_cases.json", "benchmark_offline_sql.json"):
+        (tmp_path / "data" / name).write_bytes((benchmark.ROOT / "data" / name).read_bytes())
+    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
+    monkeypatch.setattr(benchmark, "ROOT", tmp_path)
+    monkeypatch.setattr(benchmark, "_git", lambda *_: "test")
+    constructor = Mock(side_effect=AssertionError("Offline mode must not construct OpenAI."))
+    monkeypatch.setattr(benchmark, "OpenAI", constructor)
+    monkeypatch.setattr(llm_client, "OpenAI", constructor)
+
+    assert benchmark.main([]) == 0
+    path, = (tmp_path / "benchmark-results/offline").glob("*.json")
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert report["metadata"]["mode"] == "offline"
+    assert report["summary"]["known_analytical_accuracy"]["numerator"] == 3
+    assert report["summary"]["unseen_analytical_accuracy"]["numerator"] == 13
+    assert report["summary"]["correct_out_of_scope_rate"]["numerator"] == 4
+    assert report["summary"]["latency_seconds"]["p95"] > 0
+    assert report["summary"]["estimated_cost_usd"] is None
+    assert len(report["reference_answers"]) == len(report["outcomes"]) == 20
+    assert not (tmp_path / "benchmark-results/live").exists()
+    constructor.assert_not_called()
