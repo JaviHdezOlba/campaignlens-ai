@@ -1,30 +1,49 @@
 """Explain only result patterns whose interpretation can be established."""
 
+from dataclasses import dataclass
+
 from sqlglot import exp
 
 from campaignlens.presentation import METRICS, ResultView, format_value, is_numeric, projection_value
 
-_NEUTRAL = "La consulta ha devuelto los resultados que se muestran en la tabla."
+@dataclass(frozen=True)
+class Explanation:
+    text: str
+    title: str = ""
+    value: str = ""
+    subject: str = ""
+
+
+_NEUTRAL = Explanation("La consulta ha devuelto los resultados que se muestran en la tabla.")
 
 
 def explain_result(view: ResultView) -> str:
+    return describe_result(view).text
+
+
+def describe_result(view: ResultView) -> Explanation:
+    """Provide a visual emphasis only for the existing deterministic conclusions."""
     result, query = view.result, view.query
     if result.status == "out_of_scope":
-        return result.message or "La pregunta queda fuera del alcance del CSV."
+        return Explanation(result.message or "La pregunta queda fuera del alcance del CSV.")
     if result.status == "empty":
-        return result.message or "La consulta no devolvió filas."
+        return Explanation(result.message or "La consulta no devolvió filas.")
     if result.status == "error":
-        return result.message
+        return Explanation(result.message)
     if query is None or len(result.rows) != 1:
         return _NEUTRAL
     if len(result.columns) == 1 and not query.args.get("group"):
         measure = view.measures[0]
         value = result.rows[0][0]
         if (
-            measure in {METRICS["spend"], METRICS["revenue"]} and is_numeric(value)
+            measure and measure in {METRICS["spend"], METRICS["revenue"]} and is_numeric(value)
             and isinstance(projection_value(query.expressions[0]), exp.Sum)
         ):
-            return f"{measure.label} total del conjunto consultado: {format_value(value, measure)}."
+            formatted = format_value(value, measure)
+            return Explanation(
+                f"{measure.label} total del conjunto consultado: {formatted}.",
+                title=f"{measure.label} total del conjunto consultado", value=formatted,
+            )
     if len(result.columns) != 2:
         return _NEUTRAL
 
@@ -59,7 +78,13 @@ def explain_result(view: ResultView) -> str:
         return _NEUTRAL
     formatted = format_value(value, measure)
     if field.name.lower() == "campaign" and measure == METRICS["spend"] and isinstance(metric_expression, exp.Sum):
-        return f"La campaña {name} registra la mayor inversión del conjunto consultado, con {formatted}."
+        return Explanation(
+            f"La campaña {name} registra la mayor inversión del conjunto consultado, con {formatted}.",
+            title="Mayor inversión por campaña", value=formatted, subject=name,
+        )
     if field.name.lower() == "channel" and measure and measure.label in {"CTR", "ROAS"}:
-        return f"{name} presenta el {measure.label} agregado más elevado entre los canales de la consulta ({formatted})."
+        return Explanation(
+            f"{name} presenta el {measure.label} agregado más elevado entre los canales de la consulta ({formatted}).",
+            title=f"Mayor {measure.label} agregado por canal", value=formatted, subject=name,
+        )
     return _NEUTRAL

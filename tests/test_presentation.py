@@ -8,8 +8,8 @@ from campaignlens.analysis import AnalysisResult
 from campaignlens.charts import result_chart
 from campaignlens.db import execute_query
 from campaignlens.demo_queries import DEMO_QUERIES
-from campaignlens.explanations import explain_result
-from campaignlens.presentation import METRICS, format_value, present_result, result_table
+from campaignlens.explanations import describe_result, explain_result
+from campaignlens.presentation import METRICS, format_value, present_result, result_column_labels, result_table
 
 
 @pytest.mark.parametrize(
@@ -84,6 +84,14 @@ def test_duplicate_aliases_remain_distinguishable(minimal_frame):
     assert view.result.columns == ("total", "total")
 
 
+def test_semantic_headings_do_not_relabel_unknown_and_colliding_columns(minimal_frame):
+    view = _view(minimal_frame, "SELECT SUM(spend) AS cost, SUM(clicks) + 1 AS spend, AVG(revenue) AS avg FROM campaigns")
+    assert result_column_labels(view) == {"cost": "Inversión total (€)", "avg": "Ingresos (€)"}
+    assert list(result_table(view, original=True).columns) == ["cost", "spend", "avg"]
+    collision = _view(minimal_frame, "SELECT SUM(spend) AS first, SUM(spend) AS second FROM campaigns")
+    assert result_column_labels(collision) == {}
+
+
 def test_ranking_explanation_uses_result_and_ranking_expression(minimal_frame):
     spend = _view(minimal_frame, DEMO_QUERIES["mayor_inversion"])
     ctr = _view(minimal_frame, DEMO_QUERIES["mejor_ctr"])
@@ -93,12 +101,16 @@ def test_ranking_explanation_uses_result_and_ranking_expression(minimal_frame):
     assert explain_result(ctr) == (
         "Search presenta el CTR agregado más elevado entre los canales de la consulta (9,18 %)."
     )
+    assert describe_result(spend).subject == "Brand"
+    assert describe_result(ctr).value == "9,18 %"
     assert result_chart(spend) is None
 
 
 def test_explanation_for_a_filtered_scalar_total(minimal_frame):
     view = _view(minimal_frame, "SELECT SUM(spend) AS total FROM campaigns WHERE date < DATE '2026-01-02'")
     assert explain_result(view) == "Inversión total del conjunto consultado: 200,00 €."
+    assert describe_result(view).value == "200,00 €"
+    assert not describe_result(view).subject
     assert result_chart(view) is None
 
 
@@ -114,9 +126,11 @@ def test_explanation_for_a_filtered_scalar_total(minimal_frame):
     ],
 )
 def test_nonranking_explanation_is_neutral(minimal_frame, sql):
-    assert explain_result(_view(minimal_frame, sql)) == (
+    view = _view(minimal_frame, sql)
+    assert explain_result(view) == (
         "La consulta ha devuelto los resultados que se muestran en la tabla."
     )
+    assert not describe_result(view).title
 
 
 @pytest.mark.parametrize(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from calendar import monthrange
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -189,6 +191,27 @@ def present_result(result: AnalysisResult) -> ResultView:
     return ResultView(result, None, (None,) * len(result.columns))
 
 
+def partial_month_note(view: ResultView, dataset_end: date) -> str | None:
+    """Describe the CSV cutoff only if its partial month is the latest charted month."""
+    end_month = (dataset_end.year, dataset_end.month)
+    if dataset_end.day == monthrange(*end_month)[1]:
+        return None
+
+    month_column = next((index for index, measure in enumerate(view.measures)
+                         if measure and measure.kind == "month"), None)
+    if month_column is None:
+        return None
+
+    latest_month = max(
+        ((month.year, month.month) for row in view.result.rows
+         if isinstance((month := row[month_column]), date)),
+        default=None,
+    )
+    if latest_month == end_month:
+        return f"{dataset_end:%m/%Y} es un mes parcial. El CSV llega hasta el {format_value(dataset_end)}."
+    return None
+
+
 def _original_value(value: object) -> str | None:
     if value is None:
         return None
@@ -197,11 +220,41 @@ def _original_value(value: object) -> str | None:
     return str(value)
 
 
+def _table_fields(columns: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(columns)) != len(columns):
+        return tuple(f"{name} ({index})" for index, name in enumerate(columns, 1))
+    return columns
+
+
+def result_column_labels(view: ResultView) -> dict[str, str]:
+    """Label verified projections without renaming the original table columns."""
+    if view.query is None:
+        return {}
+    fields = _table_fields(view.result.columns)
+    labels = []
+    for field, measure, node in zip(fields, view.measures, view.query.expressions):
+        if measure is None:
+            labels.append(field)
+            continue
+        expression = projection_value(node)
+        while isinstance(expression, exp.Round):
+            expression = unwrap_parentheses(expression.this)
+        label = measure.label
+        if isinstance(expression, exp.Sum):
+            if measure == METRICS["spend"]:
+                label = "Inversión total"
+            elif measure == METRICS["revenue"]:
+                label = "Ingresos totales"
+        labels.append(f"{label} ({measure.unit})" if measure.unit else label)
+
+    counts = Counter(labels)
+    return {field: label for field, label in zip(fields, labels)
+            if label != field and label not in fields and counts[label] == 1}
+
+
 def result_table(view: ResultView, *, original: bool = False):
     """Build a display table while retaining the exact SQL columns and rows in the result."""
-    fields = view.result.columns
-    if len(set(fields)) != len(fields):
-        fields = tuple(f"{name} ({index})" for index, name in enumerate(fields, 1))
+    fields = _table_fields(view.result.columns)
     if original:
         return pd.DataFrame(
             [tuple(map(_original_value, row)) for row in view.result.rows], columns=fields, dtype=object,

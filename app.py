@@ -1,33 +1,45 @@
-"""Dashboard and guarded natural-language campaign analysis."""
+"""CampaignLens workspace and session flow for guarded analysis."""
 
 from __future__ import annotations
 
 from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import pandas as pd
 import streamlit as st
 
 from campaignlens.analysis import analyze_question
-from campaignlens.charts import result_chart, spend_by_channel, spend_over_time
-from campaignlens.data_loader import (
-    DatasetValidationError,
-    get_data_quality_warnings,
-    load_campaign_csv,
-)
-from campaignlens.explanations import explain_result
+from campaignlens.data_loader import DatasetValidationError, get_data_quality_warnings, load_campaign_csv
 from campaignlens.llm_client import EXAMPLE_QUESTIONS, MAX_QUESTION_LENGTH, has_api_key
-from campaignlens.metrics import calculate_kpis
-from campaignlens.presentation import METRICS, format_value, present_result, result_table
-
-DATASET = Path(__file__).parent / "data" / "demo_campaigns.csv"
-KPI_GROUPS = (
-    ("Inversión y retorno", ("spend", "revenue", "roas", "cpm")),
-    ("Alcance y tráfico", ("impressions", "clicks", "ctr", "cpc")),
-    ("Captación y conversión", ("leads", "conversions", "cpl", "cpa", "click_to_lead_rate", "lead_to_conversion_rate")),
+from campaignlens.workspace import (
+    OVERVIEW,
+    navigation,
+    show_dashboard,
+    show_dataset,
+    show_note,
+    show_page_title,
+    show_report,
 )
 
+if TYPE_CHECKING:
+    from streamlit.runtime.uploaded_file_manager import UploadedFile
 
-def select_uploaded_csv() -> None:
+ROOT = Path(__file__).parent
+DATASET = ROOT / "data" / "demo_campaigns.csv"
+EXAMPLE_LABELS = {
+    "¿Qué campaña tiene mayor inversión?": "Mayor inversión por campaña",
+    "¿Qué canal tiene mejor CTR?": "Mejor CTR por canal",
+    "¿Cuánto se invirtió en enero de 2026?": "Inversión de enero de 2026",
+}
+
+
+def select_demo() -> None:
+    st.session_state["demo_selected"] = True
+    st.session_state["dataset_source"] = "demo"
+
+
+def select_upload() -> None:
     if st.session_state.get("campaign_csv") is not None:
         st.session_state["dataset_source"] = "upload"
 
@@ -38,137 +50,130 @@ def use_example() -> None:
         st.session_state["analysis_question"] = example
 
 
-st.set_page_config(page_title="CampaignLens AI", page_icon=":material/monitoring:", layout="wide")
-st.title("CampaignLens AI")
-st.caption("Analiza inversión, rendimiento y conversiones de tus campañas digitales.")
-
-with st.container(border=True):
-    st.header("Datos")
-    uploaded = st.file_uploader(
-        "CSV de campañas (UTF-8, hasta 10 MB)", type=["csv"],
-        key="campaign_csv", on_change=select_uploaded_csv,
-    )
-    with st.container(horizontal=True):
-        if st.button("Usar dataset sintético de demostración", key="use_demo", icon=":material/science:"):
-            st.session_state["demo_selected"] = True
-            st.session_state["dataset_source"] = "demo"
-        if uploaded is not None and st.session_state.get("dataset_source") == "demo":
-            if st.button("Usar CSV cargado", key="use_upload"):
-                st.session_state["dataset_source"] = "upload"
-
-    use_upload = uploaded is not None and st.session_state.get("dataset_source") != "demo"
-    use_demo = not use_upload and st.session_state.get("demo_selected", False)
-    if not (use_upload or use_demo):
-        st.session_state.pop("last_analysis", None)
-        st.info("Carga un CSV o usa la demostración con datos sintéticos.")
-        st.stop()
-
-    try:
-        payload = uploaded.getvalue() if use_upload else DATASET.read_bytes()
-        dataset_id = ("upload" if use_upload else "demo", sha256(payload).digest())
-        if st.session_state.get("dataset_id") != dataset_id:
-            st.session_state.pop("last_analysis", None)
-            st.session_state["dataset_id"] = dataset_id
-        data = load_campaign_csv(payload)
-    except (DatasetValidationError, OSError) as exc:
-        st.session_state.pop("last_analysis", None)
-        st.error(f"Error de validación: {exc}")
-        st.stop()
-
-    if use_demo:
-        st.badge("Demostración con datos sintéticos", color="blue", icon=":material/science:")
-    else:
-        st.text(f"Origen: {uploaded.name}")
-    st.success(f"CSV válido · {format_value(len(data))} registros", icon=":material/check_circle:")
-    start, end = data["date"].min(), data["date"].max()
-    st.caption(
-        f"{format_value(data['campaign'].nunique())} campañas · "
-        f"{format_value(data['channel'].nunique())} canales · "
-        f"Del {format_value(start)} al {format_value(end)}"
-    )
-    for note in get_data_quality_warnings(data):
-        st.warning(note)
+def clear_result() -> None:
+    st.session_state.pop("last_analysis", None)
+    st.session_state.pop("show_original", None)
 
 
-dashboard, questions = st.tabs(["Resumen", "Consultas con IA"], key="main_tabs")
-with dashboard:
-    st.header("Indicadores agregados")
-    kpis = calculate_kpis(data)
-    for section, keys in KPI_GROUPS:
-        st.subheader(section)
-        grid = st.grid(columns=min(4, len(keys)), min_column_width=165, gap="small")
-        for key in keys:
-            metric = METRICS[key]
-            grid.metric(metric.label, format_value(kpis[key], metric), border=True, height="stretch")
-    st.caption("Los ratios se calculan como cocientes de sumas. N/D indica un valor indefinido.")
-
-    st.header("Inversión por fecha y canal")
-    left, right = st.columns(2, gap="medium")
-    with left:
-        st.plotly_chart(
-            spend_over_time(data).update_layout(separators=",."), alt="Evolución de la inversión diaria en euros.",
+def dataset_controls() -> UploadedFile | None:
+    with st.popover("Gestionar datos", key="dataset_controls", icon=":material/dataset:", wrap=True):
+        uploaded = st.file_uploader(
+            "CSV de campañas (UTF-8, hasta 10 MB)", type=["csv"],
+            key="campaign_csv", on_change=select_upload,
         )
-    with right:
-        st.plotly_chart(
-            spend_by_channel(data).update_layout(separators=",."), alt="Canales ordenados por inversión total en euros.",
+        with st.container(horizontal=True, gap="xsmall"):
+            st.button("Usar datos de demostración", key="use_demo", on_click=select_demo, wrap=True)
+            if uploaded is not None and st.session_state.get("dataset_source") == "demo":
+                st.button("Usar CSV cargado", key="use_upload", on_click=select_upload, wrap=True)
+    return uploaded
+
+
+def show_start() -> None:
+    with st.container(key="workspace_start"):
+        with st.container(key="welcome_intro", gap="small"):
+            st.html(
+                '<h2>De la inversión<br class="welcome-break"> al resultado.</h2>'
+                '<p class="workspace-note">Analiza el rendimiento de tus campañas a partir de un CSV.'
+                ' Puedes empezar con datos sintéticos.</p>'
+            )
+            st.button(
+                "Explorar la demostración", key="start_demo", type="primary",
+                on_click=select_demo, icon=":material/play_arrow:", wrap=True,
+            )
+        st.html(
+            '<dl class="welcome-paths">'
+            '<div><dt>Resumen</dt><dd>Inversión, alcance y conversiones en 14 indicadores.</dd></div>'
+            '<div><dt>Consultas con IA</dt><dd>Pregunta sobre tus campañas y revisa los datos y el SQL.</dd></div>'
+            '</dl>'
         )
 
-    with st.expander("Datos originales del CSV", icon=":material/table_view:"):
-        st.dataframe(data, hide_index=True, alt="Filas y columnas canónicas del conjunto activo.")
 
-with questions:
-    st.header("Consultas con IA")
-    st.caption("OpenAI recibe la pregunta. Usa datos sintéticos y evita incluir información sensible en el texto.")
+def show_queries(data: pd.DataFrame, dataset_id: tuple[str, bytes], source: str, period: str) -> None:
     api_configured = has_api_key()
-    if not api_configured:
-        st.info("Configura OPENAI_API_KEY en el entorno del servidor para habilitar las consultas con IA.")
-
-    with st.container(border=True):
-        st.pills(
-            "Preguntas de ejemplo", EXAMPLE_QUESTIONS, key="analysis_example",
-            on_change=use_example, disabled=not api_configured,
-        )
-        question = st.text_input(
-            "Pregunta sobre las campañas", key="analysis_question",
-            max_chars=MAX_QUESTION_LENGTH, disabled=not api_configured,
-        ).strip()
-        submitted = st.button(
-            "Ejecutar consulta", key="run_analysis", disabled=not api_configured,
-            type="primary", icon=":material/play_arrow:",
-        )
-
-    if submitted and api_configured:
-        if question:
-            st.session_state.pop("show_original", None)
-            with st.spinner("Generando y ejecutando la consulta…"):
-                result = analyze_question(question, data)
-            st.session_state["last_analysis"] = (dataset_id, question, result)
-        else:
+    with st.container(key="query_composer"):
+        with st.container(key="query_intro", gap="xsmall"):
+            st.header("Formula una consulta")
+            show_note("Compara campañas, acota un periodo o pregunta por una métrica.")
+            if not api_configured:
+                st.info("Las consultas con IA requieren configurar OPENAI_API_KEY en el servidor.")
+        with st.container(key="query_examples"):
+            st.pills(
+                "Preguntas de ejemplo", EXAMPLE_QUESTIONS, key="analysis_example",
+                format_func=lambda example: EXAMPLE_LABELS.get(example, example),
+                on_change=use_example, disabled=not api_configured, wrap=True, persist_state="session",
+            )
+        with st.container(key="query_editor"):
+            question = (st.text_area(
+                "Pregunta sobre las campañas", key="analysis_question", height=104,
+                max_chars=MAX_QUESTION_LENGTH, disabled=not api_configured, persist_state="session",
+            ) or "").strip()
+        with st.container(key="query_submit", horizontal=True, horizontal_alignment="distribute",
+                          vertical_alignment="center", gap="small"):
+            st.html(
+                '<p class="workspace-note query-privacy">OpenAI recibe tu pregunta.'
+                ' El CSV y los resultados se procesan localmente. Evita incluir datos sensibles.</p>',
+                width="content",
+            )
+            submitted = st.button(
+                "Ejecutar consulta", key="run_analysis", disabled=not api_configured,
+                type="primary", icon=":material/play_arrow:", wrap=True,
+            )
+        if submitted and not question:
             st.warning("Escribe una pregunta antes de ejecutar la consulta.")
+
+    report = st.empty()
+    if submitted and question and api_configured:
+        st.session_state["show_original"] = False
+        with report.container(), st.spinner("Generando SQL y consultando el conjunto activo…", show_time=True):
+            result = analyze_question(question, data)
+        st.session_state["last_analysis"] = (dataset_id, question, result)
 
     saved = st.session_state.get("last_analysis")
     if saved and saved[:2] == (dataset_id, question):
-        result = saved[2]
-        view = present_result(result)
-        st.subheader("Resultado del análisis")
-        st.text(question)
-        explanation = explain_result(view)
-        if result.status == "error":
-            st.error(explanation)
-        elif result.status in {"empty", "out_of_scope"}:
-            st.info(explanation)
+        with report.container():
+            show_report(saved[2], question, source, period, dataset_end=data["date"].max().date())
+
+
+def main() -> None:
+    st.set_page_config(
+        page_title="CampaignLens AI", page_icon=":material/monitoring:",
+        layout="wide",
+    )
+    st.html(ROOT / ".streamlit" / "workspace.css")
+    with st.container(width=1360, key="workspace"):
+        section = navigation()
+        with st.container(key="workspace_header", horizontal=True,
+                          horizontal_alignment="distribute", vertical_alignment="center"):
+            show_page_title(section)
+            uploaded = dataset_controls()
+
+        active_upload = uploaded if st.session_state.get("dataset_source") != "demo" else None
+        use_demo = active_upload is None and st.session_state.get("demo_selected", False)
+        if active_upload is None and not use_demo:
+            clear_result()
+            show_start()
+            return
+
+        try:
+            payload = active_upload.getvalue() if active_upload is not None else DATASET.read_bytes()
+            dataset_id = ("demo" if use_demo else "upload", sha256(payload).digest())
+            if st.session_state.get("dataset_id") != dataset_id:
+                clear_result()
+                st.session_state["dataset_id"] = dataset_id
+            data = load_campaign_csv(payload)
+        except (DatasetValidationError, OSError) as exc:
+            clear_result()
+            st.error(f"Error de validación: {exc}", title="No se pudo cargar el CSV")
+            return
+
+        source = active_upload.name if active_upload is not None else "Demostración"
+        period = show_dataset(data, source, synthetic=use_demo)
+        for note in get_data_quality_warnings(data):
+            st.warning(note)
+        if section == OVERVIEW:
+            show_dashboard(data)
         else:
-            st.text(explanation)
+            show_queries(data, dataset_id, source, period)
 
-        if result.columns:
-            original = st.toggle("Ver valores originales", key="show_original")
-            st.dataframe(
-                result_table(view, original=original), hide_index=True, placeholder="N/D",
-                alt="Resultados de DuckDB para la pregunta mostrada.",
-            )
-            if (chart := result_chart(view)) is not None:
-                st.plotly_chart(chart, alt="Comparación gráfica de las filas de la tabla de resultados.")
 
-        if result.sql is not None:
-            with st.expander("SQL generado", icon=":material/code:"):
-                st.code(result.sql, language="sql")
+main()
