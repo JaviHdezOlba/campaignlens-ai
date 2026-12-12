@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 import json
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -285,6 +286,9 @@ def live_cli_fixture(tmp_path, monkeypatch):
         report = json.loads(path.read_text(encoding="utf-8"))
         assert report["exit_code"] == code
         assert len(requests) == report["summary"]["calls"] == len(report["outcomes"])
+        for request in requests:
+            assert request["instructions"] != llm_client.SYSTEM_PROMPT
+            assert sha256(request["instructions"].encode()).hexdigest() == report["metadata"]["prompt_sha256"]
         return code, report
 
     return run

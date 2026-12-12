@@ -9,6 +9,7 @@ from campaignlens.charts import result_chart
 from campaignlens.db import execute_query
 from campaignlens.demo_queries import DEMO_QUERIES
 from campaignlens.explanations import describe_result, explain_result
+from campaignlens.llm_client import CPM_SQL
 from campaignlens.presentation import METRICS, format_value, present_result, result_column_labels, result_table
 
 
@@ -56,6 +57,7 @@ def test_sql_expression_controls_units_and_alias_is_preserved(minimal_frame):
         ("SUM(clicks) / NULLIF(SUM(impressions), 0)", "9,18 %"),
         ("ROUND(100.0 * SUM(clicks) / NULLIF(SUM(impressions), 0), 2)", "9,18 %"),
         ("1000 * SUM(spend) / NULLIF(SUM(impressions), 0)", "227,27 €/mil impresiones"),
+        (CPM_SQL, "227,27 €/mil impresiones"),
         ("AVG(clicks)", "50,5"),
         ("SUM(spend) / NULLIF(SUM(revenue), 1)", "0,43103448275862066"),
     ],
@@ -63,6 +65,16 @@ def test_sql_expression_controls_units_and_alias_is_preserved(minimal_frame):
 def test_recognized_formulas_and_generic_values(minimal_frame, expression, expected):
     view = _view(minimal_frame, f"SELECT {expression} AS calculated FROM campaigns")
     assert format_value(view.result.rows[0][0], view.measures[0]) == expected
+
+
+@pytest.mark.parametrize("expression", [
+    CPM_SQL.replace("1000.0", "100.0"),
+    CPM_SQL.replace("SUM(spend)", "SUM(clicks)"),
+    f"100 * ({CPM_SQL})",
+])
+def test_cpm_units_are_used_only_for_the_recognized_formula(minimal_frame, expression):
+    view = _view(minimal_frame, f"SELECT {expression} AS cpm FROM campaigns")
+    assert view.measures == (None,)
 
 
 def test_raw_inspection_keeps_large_integers_and_iso_dates(minimal_frame):

@@ -8,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 from campaignlens import analysis, llm_client
 from campaignlens.demo_queries import DEMO_QUERIES
 from campaignlens.llm_client import EXAMPLE_QUESTIONS, SQLGenerationResult
+from campaignlens.sql_validator import MAX_RESULT_ROWS
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
@@ -118,10 +119,14 @@ def test_switching_files_with_the_same_name_invalidates_result(configured_app, m
 def test_invalid_upload_clears_previous_result_without_calling_the_provider(configured_app, minimal_csv):
     app, generate = configured_app
     _ask(app)
-    invalid_csv = minimal_csv.replace(b",1000,100,", b",9223372036854775808.0,100,")
+    invalid_csv = minimal_csv.replace(b",Brand,", b',"Brand\nSearch",', 1)
+    invalid_csv = invalid_csv.replace(b",100,1,50.0,", b",9223372036854775808.0,1,50.0,")
     _upload(app, invalid_csv)
     assert not app.exception and not app.code
-    assert any("Error de validación" in element.value and "impressions" in element.value for element in app.error)
+    assert any(
+        "Error de validación" in element.value and "impressions" in element.value
+        and "Registros de datos incorrectos: 2." in element.value for element in app.error
+    )
     assert not app.get("plotly_chart") and not app.dataframe
     app.segmented_control(key="workspace_view").set_value("Resumen").run()
     assert not app.get("plotly_chart") and app.error
@@ -190,6 +195,34 @@ def test_empty_result_keeps_columns_and_sql_without_a_chart(configured_app):
     assert table.value.empty and list(table.value.columns) == ["campaign"]
     assert not app.get("plotly_chart")
     assert app.code[0].value == sql
+    generate.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("input_count", "limit", "returned"),
+    [
+        (MAX_RESULT_ROWS - 1, "", MAX_RESULT_ROWS - 1),
+        (MAX_RESULT_ROWS, "", MAX_RESULT_ROWS),
+        (MAX_RESULT_ROWS + 1, "", MAX_RESULT_ROWS),
+        (MAX_RESULT_ROWS + 1, " LIMIT 5", 5),
+        (MAX_RESULT_ROWS + 1, " LIMIT 0", 0),
+    ],
+)
+def test_report_warns_only_at_the_global_row_limit(configured_app, minimal_csv, input_count, limit, returned):
+    app, generate = configured_app
+    header, row, _ = minimal_csv.splitlines(keepends=True)
+    _upload(app, header + row * input_count)
+    sql = f"SELECT spend FROM campaigns ORDER BY date{limit}"
+    generate.return_value = SQLGenerationResult(status="sql", sql=sql, reason=None)
+    _ask(app)
+
+    assert app.dataframe[0].value["spend"].tolist() == [200.0] * returned
+    assert app.code[0].value == sql
+    notices = [info.value for info in app.info if "límite" in info.value]
+    if returned == MAX_RESULT_ROWS:
+        assert notices == ["La consulta alcanzó el límite de 1.000 filas. Podría haber más registros."]
+    else:
+        assert notices == []
     generate.assert_called_once()
 
 

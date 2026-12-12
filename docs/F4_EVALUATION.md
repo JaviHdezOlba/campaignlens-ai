@@ -6,6 +6,8 @@
 - **Datos.** Los 840 registros sintéticos de [demo_campaigns.csv](../data/demo_campaigns.csv), generados con semilla 2026. SHA-256 con finales de línea LF `397d3820a29a1908e54560046eb384a7ee206d8003fe1754fd6926d100d46610`. Los bytes medidos en Windows con CRLF tienen huella `f921317c2587359972a2c27a9080bb60a55b5593c5ab9217c9177b74eea0dffb`. La ejecución registra ambas huellas y rechaza cambios de contenido.
 - **Código y prompt.** Base F3 `146bcb2c3501b2fbf1cc6d921848d5ba95ffcc08`. Cada informe registra el commit efectivo, si había cambios locales, las huellas SHA-256 del código y los manifiestos, las versiones de Python y dependencias y la fecha UTC. El hash del prompt congelado es `bbe0741eac45e082095c25e5b519afb293894ab5051a3748ad2248dd8a88b9dc`.
 
+El benchmark conserva ese prompt congelado. El prompt de la aplicación recomienda ahora calcular el CPM con `SUM(spend) / (NULLIF(SUM(impressions), 0) / 1000.0)` para evitar el desbordamiento de la multiplicación intermedia. Las métricas archivadas corresponden al prompt utilizado en la ejecución del 11 de diciembre de 2026.
+
 El [oráculo Pandas](../src/campaignlens/benchmark_oracle.py) lee el CSV congelado de forma independiente, aplica filtros con inicio inclusivo y fin exclusivo y usa agrupaciones y sumas para los totales y ratios. Un denominador cero produce un valor indefinido y el grupo se excluye de los rankings. En caso de empate, el orden usa el nombre de la dimensión ascendente. Los meses se representan por su primer día.
 
 ## Comparación y métricas

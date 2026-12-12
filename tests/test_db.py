@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from math import inf
 from pathlib import Path
 
 import duckdb
@@ -11,7 +12,9 @@ from campaignlens import db
 from campaignlens.data_loader import load_campaign_csv
 from campaignlens.db import QueryExecutionError, QueryResult, execute_query
 from campaignlens.demo_queries import DEMO_QUERIES
-from campaignlens.sql_validator import MAX_RESULT_ROWS
+from campaignlens.llm_client import CPM_SQL
+from campaignlens.metrics import calculate_kpis
+from campaignlens.sql_validator import MAX_RESULT_ROWS, validate_sql
 
 
 @pytest.fixture(scope="module")
@@ -88,6 +91,39 @@ def test_zero_denominators_return_none_or_exclude_undefined_rankings(minimal_fra
     assert execute_query(frame, DEMO_QUERIES["cpl_por_campana"]).rows == (("Brand", None),)
     sql = "SELECT SUM(revenue) / SUM(spend) AS undefined, SUM(clicks) / 1 AS zero FROM campaigns"
     assert execute_query(frame, sql) == QueryResult(("undefined", "zero"), ((None, 0.0),))
+
+
+def test_prompt_cpm_matches_the_dashboard_ratio_of_sums(minimal_frame):
+    sql = f"SELECT {CPM_SQL} AS cpm FROM campaigns"
+    assert validate_sql(sql).endswith(f"LIMIT {MAX_RESULT_ROWS}")
+    expected = pytest.approx(250_000 / 1100)
+    assert execute_query(minimal_frame, sql).rows == ((expected,),)
+    assert calculate_kpis(minimal_frame)["cpm"] == expected
+
+
+@pytest.mark.parametrize(
+    ("spend", "impressions", "sql_cpm", "dashboard_cpm"),
+    [
+        (100.0, 0, None, None),
+        (0.0, 100, 0.0, 0.0),
+        (1e308, 10_000, 1e307, 1e307),
+        (1e308, 1, inf, None),
+        (5e-324, 1, 1000 * 5e-324, 1000 * 5e-324),
+    ],
+    ids=["zero-denominator", "zero-numerator", "intermediate-overflow", "nonfinite-result", "subnormal"],
+)
+def test_prompt_cpm_preserves_representable_values(minimal_csv, spend, impressions, sql_cpm, dashboard_cpm):
+    header, row, _ = minimal_csv.splitlines(keepends=True)
+    row = row.replace(b",1000,100,200.0,", f",{impressions},100,{spend},".encode())
+    frame = load_campaign_csv(header + row)
+    sql = f"SELECT {CPM_SQL} AS cpm FROM campaigns"
+    expected = pytest.approx(sql_cpm, rel=1e-15, abs=0) if sql_cpm is not None else None
+    expected_dashboard = pytest.approx(dashboard_cpm, rel=1e-15, abs=0) if dashboard_cpm is not None else None
+    assert execute_query(frame, sql).rows == ((expected,),)
+    assert calculate_kpis(frame)["cpm"] == expected_dashboard
+    if spend == 1e308 and impressions == 10_000:
+        previous = "SELECT 1000 * SUM(spend) / NULLIF(SUM(impressions), 0) AS cpm FROM campaigns"
+        assert execute_query(frame, previous).rows == ((inf,),)
 
 
 def test_empty_result_keeps_columns_and_empty_aggregate_keeps_null(minimal_frame):

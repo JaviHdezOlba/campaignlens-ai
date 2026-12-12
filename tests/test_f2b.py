@@ -72,6 +72,8 @@ def test_official_sdk_sends_the_schema_and_question_only(mock_provider, minimal_
     body = json.loads(request.content)
     assert body["model"] == "configured-model"
     assert body["instructions"] == llm_client.SYSTEM_PROMPT
+    assert llm_client.CPM_SQL in body["instructions"]
+    assert "CPM 1000*inversión/impresiones" not in body["instructions"]
     assert body["input"] == [{"role": "user", "content": "¿Cuánto se invirtió?"}]
     assert body["store"] is False
     assert body["max_output_tokens"] == llm_client.MAX_OUTPUT_TOKENS
