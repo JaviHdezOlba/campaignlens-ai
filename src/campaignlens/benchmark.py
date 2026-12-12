@@ -183,10 +183,23 @@ def summarize(cases: tuple[Case, ...], outcomes: list[Outcome]) -> dict:
 
 
 def _git(root: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "--no-optional-locks", *args], cwd=root,
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=True,
-    )
+    # A ZIP extracted inside another repository must not inherit its parent's HEAD.
+    try:
+        result = subprocess.run(
+            ["git", "--no-optional-locks", "--git-dir=.git", *args], cwd=root,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=True,
+        )
+    except FileNotFoundError:
+        raise ValueError(
+            "No se encuentra Git para identificar el commit evaluado. "
+            "Instala Git y ejecuta python -m campaignlens.benchmark desde la raíz del clon."
+        ) from None
+    except subprocess.CalledProcessError:
+        raise ValueError(
+            "No se pudo verificar el commit HEAD o el estado del clon Git. "
+            "Para registrar la procedencia del código, usa git clone en lugar de un ZIP "
+            "y ejecuta python -m campaignlens.benchmark desde la raíz del clon con un commit válido."
+        ) from None
     return result.stdout.strip()
 
 
@@ -203,7 +216,7 @@ def _metadata(root: Path, manifest: dict, raw: bytes, mode: str, args: argparse.
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "case_version": manifest["version"],
         "f3_baseline_commit": manifest["baseline_commit"],
-        "git_head": _git(root, "rev-parse", "HEAD"),
+        "git_head": _git(root, "rev-parse", "--verify", "HEAD^{commit}"),
         "worktree_dirty": bool(_git(root, "status", "--porcelain")),
         "source_sha256_lf": fingerprints,
         "dataset": {
@@ -310,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
         with output.open("x", encoding="utf-8") as file:
             json.dump(_json_safe(report), file, ensure_ascii=False, indent=2, allow_nan=False)
             file.write("\n")
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
     print("OFFLINE: respuestas simuladas, cero llamadas a OpenAI." if not args.live else "LIVE: respuestas del proveedor.")

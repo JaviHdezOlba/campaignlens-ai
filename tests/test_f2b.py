@@ -167,6 +167,29 @@ def test_incomplete_refused_failed_or_missing_output(mock_provider, minimal_fram
     assert expected in result.message and "mock diagnostic detail" not in result.message
 
 
+@pytest.mark.parametrize("missing", ["status", "output", "content"])
+def test_malformed_provider_envelope_stops_before_duckdb(mock_provider, minimal_frame, monkeypatch, missing):
+    reply = _sql_response("SELECT SUM(spend) FROM campaigns")
+    container = reply["output"][0] if missing == "content" else reply
+    container[missing] = None
+    client, requests = mock_provider(reply)
+    connect = Mock(side_effect=AssertionError("Malformed responses must not reach DuckDB."))
+    monkeypatch.setattr(db.duckdb, "connect", connect)
+    result = analyze_question("¿Cuánto se invirtió?", minimal_frame, client=client)
+    assert len(requests) == 1
+    assert result.status == "error" and result.error_stage == "generation"
+    assert "estructurada válida" in result.message and result.sql is None and not result.rows
+    connect.assert_not_called()
+
+
+def test_unreadable_provider_json_hides_response_body(minimal_frame):
+    client = Mock()
+    client.responses.create.side_effect = json.JSONDecodeError("private diagnostic", "private body", 0)
+    result = analyze_question("¿Cuánto se invirtió?", minimal_frame, client=client)
+    assert result.error_stage == "generation" and "respuesta inválida" in result.message
+    assert "private" not in repr(result) and result.sql is None and not result.rows
+
+
 def test_incomplete_message_is_rejected_even_with_parseable_sql(mock_provider, minimal_frame):
     reply = _sql_response("SELECT spend FROM campaigns")
     reply["output"][0]["status"] = "incomplete"

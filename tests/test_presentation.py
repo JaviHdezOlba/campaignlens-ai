@@ -90,6 +90,15 @@ def test_raw_inspection_keeps_large_integers_and_iso_dates(minimal_frame):
     assert view.result.rows[0][0] == 9007199254740993
 
 
+def test_large_integers_remain_exact_in_the_plain_table_fallback(minimal_frame):
+    view = _view(minimal_frame, "SELECT 9007199254740993 AS n, SUM(spend) AS cost FROM campaigns")
+    with pd.option_context("styler.render.max_elements", 1):
+        table = result_table(view)
+    assert table.iloc[0].tolist() == ["9.007.199.254.740.993", "250,00 €"]
+    assert result_table(view, original=True).iloc[0].tolist() == ["9007199254740993", "250.0"]
+    assert view.result.rows == ((9007199254740993, 250.0),)
+
+
 def test_duplicate_aliases_remain_distinguishable(minimal_frame):
     view = _view(minimal_frame, "SELECT SUM(spend) AS total, SUM(clicks) AS total FROM campaigns")
     assert list(result_table(view, original=True).columns) == ["total (1)", "total (2)"]
@@ -98,10 +107,42 @@ def test_duplicate_aliases_remain_distinguishable(minimal_frame):
 
 def test_semantic_headings_do_not_relabel_unknown_and_colliding_columns(minimal_frame):
     view = _view(minimal_frame, "SELECT SUM(spend) AS cost, SUM(clicks) + 1 AS spend, AVG(revenue) AS avg FROM campaigns")
-    assert result_column_labels(view) == {"cost": "Inversión total (€)", "avg": "Ingresos (€)"}
+    assert result_column_labels(view) == {"cost": "Inversión total (€)", "avg": "Ingresos medios (€)"}
     assert list(result_table(view, original=True).columns) == ["cost", "spend", "avg"]
     collision = _view(minimal_frame, "SELECT SUM(spend) AS first, SUM(spend) AS second FROM campaigns")
     assert result_column_labels(collision) == {}
+
+
+@pytest.mark.parametrize(
+    ("expression", "label", "value"),
+    [
+        ("SUM(spend)", "Inversión total (€)", 250),
+        ("AVG(spend)", "Inversión media (€)", 125),
+        ("MIN(spend)", "Inversión mínima (€)", 50),
+        ("MAX(spend)", "Inversión máxima (€)", 200),
+        ("SUM(revenue)", "Ingresos totales (€)", 580),
+        ("ROUND(AVG(revenue), 2)", "Ingresos medios (€)", 290),
+        ("MIN(revenue)", "Ingresos mínimos (€)", 80),
+        ("MAX(revenue)", "Ingresos máximos (€)", 500),
+        ("COUNT(spend)", "Recuento", 2),
+        ("AVG(clicks)", "Media de clics", 50.5),
+    ],
+)
+def test_aggregate_headings_follow_the_expression_not_the_alias(minimal_frame, expression, label, value):
+    view = _view(minimal_frame, f"SELECT {expression} AS ctr FROM campaigns")
+    assert result_column_labels(view) == {"ctr": label}
+    assert view.result.rows == ((value,),)
+    assert list(result_table(view, original=True).columns) == ["ctr"]
+    if not expression.startswith("SUM"):
+        assert not describe_result(view).title
+
+
+@pytest.mark.parametrize("expression", ["AVG(spend + revenue)", "MIN(spend, 2)", "MAX(revenue, 2)"])
+def test_unrecognized_aggregate_operand_gets_no_inferred_label_or_unit(minimal_frame, expression):
+    view = _view(minimal_frame, f"SELECT {expression} AS inversion_media FROM campaigns")
+    assert result_column_labels(view) == {}
+    assert view.measures == (None,)
+    assert "€" not in result_table(view).to_html()
 
 
 def test_ranking_explanation_uses_result_and_ranking_expression(minimal_frame):
@@ -161,10 +202,10 @@ def test_categorical_chart_uses_raw_values_and_deterministic_order(minimal_frame
     view = _view(data, "SELECT channel, SUM(spend) AS total FROM campaigns GROUP BY channel ORDER BY channel DESC")
     figure = result_chart(view)
     assert figure.data[0].type == "bar"
-    assert list(figure.data[0].y) == ["Display", "Search"]
-    assert list(figure.data[0].x) == [400.0, 250.0]
-    assert list(figure.data[0].customdata[0]) == ["Display", "400,00 €"]
-    assert figure.layout.xaxis.title.text == "Inversión (€)"
+    assert list(figure.data[0].y) == ["Search", "Display"]
+    assert list(figure.data[0].x) == [250.0, 400.0]
+    assert list(figure.data[0].customdata[0]) == ["Search", "250,00 €"]
+    assert figure.layout.xaxis.title.text == "Inversión total (€)"
     assert view.result.rows == (("Search", 250.0), ("Display", 400.0))
 
 
@@ -178,6 +219,7 @@ def test_temporal_chart_uses_ascending_dates_and_correct_units(minimal_frame):
     assert view.measures[0].label == "Mes"
     assert format_value(view.result.rows[0][0], view.measures[0]) == "02/2026"
     assert view.result.rows[0][0] == date(2026, 2, 1)
+    assert "orden cronológico" in figure.layout.xaxis.title.text
 
 
 @pytest.mark.parametrize(

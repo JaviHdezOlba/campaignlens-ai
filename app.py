@@ -58,7 +58,7 @@ def clear_result() -> None:
 def dataset_controls() -> UploadedFile | None:
     with st.popover("Gestionar datos", key="dataset_controls", icon=":material/dataset:", wrap=True):
         uploaded = st.file_uploader(
-            "CSV de campañas (UTF-8, hasta 10 MB)", type=["csv"],
+            "CSV de campañas (UTF-8, hasta 10 MiB)", type=["csv"],
             key="campaign_csv", on_change=select_upload,
         )
         show_note("El servidor de la app recibe y procesa el CSV. Utiliza datos sintéticos.")
@@ -83,7 +83,7 @@ def show_start() -> None:
             )
         st.html(
             '<dl class="welcome-paths">'
-            '<div><dt>Resumen</dt><dd>Inversión, alcance y conversiones en 14 indicadores.</dd></div>'
+            '<div><dt>Resumen</dt><dd>Inversión, impresiones y conversiones en 14 indicadores.</dd></div>'
             '<div><dt>Consultas con IA</dt><dd>Pregunta sobre tus campañas y revisa los datos y el SQL.</dd></div>'
             '</dl>'
         )

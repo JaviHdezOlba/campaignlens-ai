@@ -148,6 +148,9 @@ def _measure(node: exp.Expr) -> Measure | None:
         name = _column_name(node)
         return METRICS.get(name) or _DIMENSIONS.get(name)
     if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max)):
+        # DuckDB's MIN(column, n) and MAX(column, n) return lists, not scalar amounts.
+        if node.args.get("count") is not None:
+            return None
         name = _column_name(node.this)
         return METRICS.get(name) or (_DIMENSIONS["date"] if name == "date" else None)
     if isinstance(node, exp.Count):
@@ -237,26 +240,40 @@ def _table_fields(columns: tuple[str, ...]) -> tuple[str, ...]:
     return columns
 
 
+_AGGREGATE_LABELS = {
+    exp.Sum: ("Total", "Inversión total", "Ingresos totales"),
+    exp.Avg: ("Media", "Inversión media", "Ingresos medios"),
+    exp.Min: ("Mínimo", "Inversión mínima", "Ingresos mínimos"),
+    exp.Max: ("Máximo", "Inversión máxima", "Ingresos máximos"),
+}
+
+
+def result_label(view: ResultView, index: int) -> str | None:
+    """Derive a shared table and chart label from a recognized projection."""
+    measure = view.measures[index]
+    if measure is None or view.query is None:
+        return None
+    expression = projection_value(view.query.expressions[index])
+    while isinstance(expression, exp.Round):
+        expression = unwrap_parentheses(expression.this)
+    label = measure.label
+    if aggregate := _AGGREGATE_LABELS.get(type(expression)):
+        operation, spend, revenue = aggregate
+        if measure == METRICS["spend"]:
+            label = spend
+        elif measure == METRICS["revenue"]:
+            label = revenue
+        else:
+            label = f"{operation} de {label.lower()}"
+    return f"{label} ({measure.unit})" if measure.unit else label
+
+
 def result_column_labels(view: ResultView) -> dict[str, str]:
     """Label verified projections without renaming the original table columns."""
     if view.query is None:
         return {}
     fields = _table_fields(view.result.columns)
-    labels = []
-    for field, measure, node in zip(fields, view.measures, view.query.expressions):
-        if measure is None:
-            labels.append(field)
-            continue
-        expression = projection_value(node)
-        while isinstance(expression, exp.Round):
-            expression = unwrap_parentheses(expression.this)
-        label = measure.label
-        if isinstance(expression, exp.Sum):
-            if measure == METRICS["spend"]:
-                label = "Inversión total"
-            elif measure == METRICS["revenue"]:
-                label = "Ingresos totales"
-        labels.append(f"{label} ({measure.unit})" if measure.unit else label)
+    labels = [result_label(view, index) or field for index, field in enumerate(fields)]
 
     counts = Counter(labels)
     return {field: label for field, label in zip(fields, labels)

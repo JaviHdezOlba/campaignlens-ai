@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from math import inf
 from pathlib import Path
+from unittest.mock import MagicMock, Mock
 
 import duckdb
 import pandas as pd
@@ -14,7 +15,7 @@ from campaignlens.db import QueryExecutionError, QueryResult, execute_query
 from campaignlens.demo_queries import DEMO_QUERIES
 from campaignlens.llm_client import CPM_SQL
 from campaignlens.metrics import calculate_kpis
-from campaignlens.sql_validator import MAX_RESULT_ROWS, validate_sql
+from campaignlens.sql_validator import MAX_RESULT_ROWS, SQLValidationError, validate_sql
 
 
 @pytest.fixture(scope="module")
@@ -190,6 +191,26 @@ def test_noncanonical_frame_is_rejected_before_connection(minimal_frame, monkeyp
     )
     with pytest.raises(ValueError, match="columnas canónicas"):
         execute_query(frame, "SELECT COUNT(*) FROM campaigns")
+
+
+@pytest.mark.parametrize("types", [
+    (),
+    (duckdb.StatementType.SELECT, duckdb.StatementType.SELECT),
+    (duckdb.StatementType.INSERT,),
+])
+def test_duckdb_statement_disagreement_stops_before_execution(minimal_frame, monkeypatch, types):
+    connection = MagicMock()
+    connection.extract_statements.return_value = [Mock(type=kind) for kind in types]
+    connect = MagicMock()
+    connect.return_value.__enter__.return_value = connection
+    monkeypatch.setattr(duckdb, "connect", connect)
+    proposal = "SELECT spend FROM campaigns"
+    with pytest.raises(SQLValidationError, match="única sentencia SELECT"):
+        execute_query(minimal_frame, proposal)
+    canonical = validate_sql(proposal)
+    assert canonical.endswith("LIMIT 1000")
+    connection.extract_statements.assert_called_once_with(canonical)
+    connection.execute.assert_not_called()
 
 
 def test_execute_query_reports_a_native_timeout(minimal_frame, monkeypatch):

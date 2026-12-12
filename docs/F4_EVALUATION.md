@@ -36,7 +36,7 @@ La latencia por caso empieza justo antes del flujo de análisis e incluye genera
 
 ## Ejecución offline y resultados del oráculo
 
-Desde la raíz del repositorio:
+Se necesita Git instalado y un clon con un commit en `HEAD`. El evaluador registra la revisión y si hay cambios locales, también en modo offline. Si descargaste un ZIP, sigue la [instalación desde un clon](../README.md#instalación-y-ejecución-local). Ejecuta los comandos desde la raíz del clon.
 
 ```powershell
 python -m campaignlens.benchmark
@@ -89,7 +89,13 @@ El modo live requiere los dos límites explícitos y usa Responses en el nivel S
 
 El informe live conserva `run_status`, `stop_reason`, `exit_code` y los casos evaluados, incluso si el presupuesto impide la primera petición. El detalle de la parada distingue `estimated_budget`, `quota_or_rate_limit`, `provider_access`, `provider_error` y `cost_unavailable`. El modo offline conserva el código 0 si las 20 respuestas simuladas coinciden con la referencia y 1 si hay discrepancias.
 
-Los tokens se leen de `response.usage`. Las tarifas Standard consultadas el **11 de diciembre de 2026** para GPT-6.2 Sol son 2 USD por millón de tokens de entrada, 0,10 USD de lectura en caché, 2,50 USD de escritura a 30 min, 5 USD de escritura a 12 h y 10 USD de salida. Se recoge el modelo y nivel reportados por caso. Si falta el desglose de uso o las tarifas aplicables, el coste aparece como no disponible. Los resultados live se guardan en `benchmark-results/live/`. Los informes contienen el SQL ejecutado o entregado a DuckDB, sus resultados sintéticos y métricas estructuradas. Las credenciales y las cabeceras quedan fuera del informe. [Tarifa del modelo](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Contabilidad de caché](https://developers.openai.com/api/docs/guides/prompt-caching)
+Los tokens se leen de `response.usage`. Las tarifas Standard consultadas el **11 de diciembre de 2026** para GPT-6.2 Sol son 2 USD por millón de tokens de entrada, 0,10 USD de lectura en caché, 2,50 USD de escritura a 30 min, 5 USD de escritura a 12 h y 10 USD de salida. Se recoge el modelo y nivel reportados por caso. Si falta el desglose de uso o las tarifas aplicables, el coste aparece como no disponible. Los resultados live se guardan en `benchmark-results/live/`. Las credenciales y las cabeceras quedan fuera del informe. [Tarifa del modelo](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Contabilidad de caché](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+### Qué SQL conserva el informe
+
+En los casos analíticos de F4, `outcomes[].result.sql` conserva la propuesta del modelo. [SQLGlot](../src/campaignlens/sql_validator.py) valida su estructura y regenera el SQL canónico con identificadores delimitados y un máximo de 1.000 filas. [El ejecutor](../src/campaignlens/db.py) pide a DuckDB que analice ese texto, verifica que haya un único `SELECT` y ejecuta la sentencia que devuelve el motor. [El resultado](../src/campaignlens/analysis.py) contiene las columnas y filas obtenidas junto a la propuesta original.
+
+El JSON no guarda una segunda copia del SQL canónico ni la sentencia interna del motor. Para reconstruir el texto canónico se puede aplicar `validate_sql` a la propuesta con el código y las versiones registrados. Una evaluación futura podría conservar ambos textos en campos separados.
 
 ## Resultados de la ejecución real
 
