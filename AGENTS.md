@@ -1,19 +1,24 @@
 # Repository instructions for Codex
 
-Read `docs/SPEC.md` before implementing features. The official BIG school deliverables are summarized in README.
+Read `docs/SPEC.md` before implementing features. Use `README.md` for current product capabilities and `docs/ARCHITECTURE.md` for the data and query flow.
 
 ## Commands
-- Install: `python -m pip install -e ".[dev]"`
+- Install runtime: `python -m pip install -r requirements.txt`
+- Install for development: `python -m pip install -e ".[dev]"`
 - Run: `python -m streamlit run app.py`
-- Tests: `python -m pytest -q`
+- Tests: `python -m pytest -q -W error`
+- Lint: `python -m ruff check .`
+- Offline benchmark: `python -m campaignlens.benchmark`
 - Regenerate demo: `python scripts_generate_demo.py`
 
 ## Engineering contract
 - Scope: Python monolith using Streamlit/Pandas. No login, RAG, autonomous agents, external campaign APIs, persistent database, or containerized infrastructure without justification.
-- Keep data analysis deterministic. KPI ratios are sums over sums; zero denominator -> `None` and `N/D` in UI.
+- Keep data analysis deterministic. KPI ratios use sums over sums. A zero denominator or a non-finite ratio returns `None` and displays as `N/D`.
 - Use only synthetic demo data. Do not copy company/client data or credentials into code, logs, tests, or Git.
-- **F2A and F2B are implemented.** F2B uses OpenAI Responses with Structured Outputs and passed five live integration checks on synthetic data. Formal evaluation belongs to F4. Route all generated SQL through the F2A SQLGlot validator and in-memory DuckDB executor. Never execute arbitrary Python.
-- **F3 presents and explains results locally.** Preserve original DuckDB values, assign units only when the SQL expression establishes them, and keep explanations grounded in the returned rows. Bind the latest result to its submitted question and dataset. Only an explicit query submission may call the provider. Use mocks for automated tests and local verification.
+- Route every SQL proposal from OpenAI Responses and Structured Outputs through SQLGlot and the in-memory DuckDB executor. Never execute arbitrary Python. Send only the submitted question and static SQL instructions to OpenAI.
+- Keep formatting and explanations deterministic and grounded in DuckDB results. Preserve original values and assign units only when the SQL expression establishes them. Bind the latest result to its submitted question and dataset. Only explicit submission may call the provider.
+- Use mocks for automated tests and local verification. Preserve the frozen F4 protocol, data and evidence. Live API calls require explicit authorization.
+- The public deployment follows `main` with AI disabled. The private deployment follows `deploy/evaluacion` with server-side credentials and access by invitation. Keep operational settings and secrets outside Git.
 - Never claim tests/deploy/LLM work without executing and verifying them.
 - Work on small increments, run tests before reporting. Preserve a clear list of modified files and risks.
-- Do not publish or deploy without explicit instruction.
+- Do not commit, push, merge, publish or deploy without explicit authorization.

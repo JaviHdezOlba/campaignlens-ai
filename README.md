@@ -1,189 +1,155 @@
 # CampaignLens AI
 
-**TFM · Máster en Desarrollo con IA E.3 · BIG school**
+**Plataforma de analítica de campañas digitales impulsada por IA**
 
-Web app for **descriptive analytics of digital advertising campaigns**. Load a canonical CSV or the reproducible synthetic demo, review 14 aggregate KPIs and ask questions in Spanish. F2A validates and runs SQL locally. F2B generates SQL with OpenAI. F3 adds Spanish result formatting, local explanations and charts for compatible results.
+Convierte un CSV de campañas en un panel de rendimiento con **14 KPI**. Compara inversión, alcance y conversión entre campañas, canales y periodos, y formula preguntas en español. Los resultados se calculan sobre el conjunto activo y se pueden comprobar en la tabla y en el SQL propuesto.
 
-## Functions currently included
+**Tecnologías principales** · Python, Streamlit, Pandas, Plotly, OpenAI Responses API, SQLGlot y DuckDB. [Funcionalidades](#funcionalidades) · [Especificación del producto](docs/SPEC.md) · [Arquitectura](docs/ARCHITECTURE.md)
 
-- Load a bundled **synthetic, deterministic** campaign dataset or a UTF-8 comma-delimited CSV (max 10 MiB).
-- Validate headers, required columns, ISO dates, nonempty categorical values, nonnegative integer counts and nonnegative monetary values.
-- Warn (without rejecting) when clicks > impressions or conversions > leads.
-- Calculate impressions, clicks, spend, leads, conversions, revenue, CTR, CPC, CPM, CPL, CPA, click-to-lead rate, lead-to-conversion rate and ROAS from **ratios of sums**.
-- Show a dashboard with aggregate KPIs and two Plotly charts. No real client data is included.
-- Execute restricted analytical SQL over a validated DataFrame using DuckDB in memory and SQLGlot for structural validation.
-- Ask a question in Spanish and inspect the resulting table and generated SQL. The dashboard works without an API key.
-- Move between the uploaded CSV and the synthetic demo. The analysis view presents the latest matching result with the question that was run.
+| Recurso | Acceso |
+|---|---|
+| Demo pública · rama `main` | Explora la demo sintética, consulta los KPI o carga un CSV. Las consultas con IA están deshabilitadas. [Abrir demo pública](https://campaignlens-ai.streamlit.app/) |
+| Demo privada con IA · rama `deploy/evaluacion` | Acceso por invitación en Streamlit Community Cloud. La instancia permite consultas reales con OpenAI. [Abrir demo privada](https://campaignlens-ai-evaluacion.streamlit.app/) |
+| Código fuente | [Repositorio público en GitHub](https://github.com/JaviHdezOlba/campaignlens-ai) |
 
-## Technologies
+## La aplicación en uso
 
-Python 3.11–3.14, Streamlit 1.68+, Pandas, Plotly, DuckDB, SQLGlot, the OpenAI Python SDK, Pydantic and Pytest.
+![Dashboard de CampaignLens AI con los 14 KPI y los gráficos de inversión temporal y por canal](docs/assets/dashboard-demo.webp)
 
-## Setup
+*Captura local del dashboard con los 840 registros de la demo sintética.*
 
-From the repository root, with a supported Python environment:
+![Consulta sobre la campaña con mayor inversión, resultado Brand - Search en la tabla y desplegable de SQL generado](docs/assets/consulta-ia-simulada.webp)
+
+*Captura de una ejecución local de la aplicación con proveedor simulado. DuckDB calcula la respuesta sobre el CSV de demostración.*
+
+## Funcionalidades
+
+Los datos de campaña suelen llegar como filas por fecha, canal y campaña. CampaignLens AI reúne las métricas en una vista común y permite formular preguntas como «¿Qué canal tiene mejor CTR?» o «¿Cuánto se invirtió en enero de 2026?». El usuario puede contrastar la respuesta con el cálculo y los datos del conjunto activo.
+
+- **Explorar y validar datos.** Usa la demo sintética reproducible o carga un CSV de hasta 10 MiB. La vista identifica el origen, el periodo y el número de registros, campañas y canales.
+- **Leer el rendimiento.** Consulta 14 KPI, la inversión diaria o mensual y el reparto por canal. La vista mensual indica los meses cortados por las fechas del CSV.
+- **Preguntar en español.** Elige un ejemplo o redacta tu pregunta. La app muestra una tabla y el SQL en un desplegable, además de un gráfico y una explicación determinista cuando el resultado lo permite. Puedes consultar los valores originales de DuckDB.
+
+## Arquitectura y tecnologías
+
+Streamlit gestiona la interfaz y la sesión. El CSV validado alimenta el dashboard de Pandas y Plotly. En las consultas con IA, OpenAI propone SQL estructurado. SQLGlot lo valida y DuckDB ejecuta el SQL validado en memoria. [Diagrama, flujo de datos y tratamiento de errores](docs/ARCHITECTURE.md)
+
+| Tecnología | Decisión |
+|---|---|
+| Python 3.12 y Streamlit | Un solo proceso de aplicación y una interfaz web reproducible. La CI comprueba también Python 3.13. |
+| Pandas y Plotly | Agregaciones deterministas y visualizaciones interactivas sobre los datos existentes. |
+| OpenAI Responses API y Pydantic | Propuesta SQL con respuesta estructurada y validación del contrato. |
+| SQLGlot y DuckDB | Política de lectura validada sobre el árbol sintáctico y ejecución analítica en memoria. |
+| Pytest, Ruff y GitHub Actions | Regresión automatizada y análisis estático sin credenciales del proveedor. |
+
+## Instalación y ejecución local
+
+Clona el repositorio y ejecuta los comandos desde su raíz con **Python 3.12**.
 
 ```bash
+git clone https://github.com/JaviHdezOlba/campaignlens-ai.git
+cd campaignlens-ai
 python -m venv .venv
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-# macOS/Linux
-# source .venv/bin/activate
-python -m pip install -e ".[dev]"
+```
+
+Activa el entorno con `.venv\Scripts\Activate.ps1` en Windows PowerShell o con `source .venv/bin/activate` en macOS/Linux. En Windows, `py -3.12 -m venv .venv` selecciona la versión explícitamente.
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip check
 python -m streamlit run app.py
 ```
 
-For Windows, if `python` resolves to an unexpected version, use `py -3.13 -m venv .venv` if installed. After launching, click **«Explorar la demostración»** or upload a CSV through **«Gestionar datos»**.
+Abre la dirección que muestra Streamlit y pulsa **Explorar la demostración** o **Gestionar datos**. `requirements.txt` instala el paquete editable y sus dependencias de producción declaradas en [`pyproject.toml`](pyproject.toml). El dashboard funciona sin `OPENAI_API_KEY`. Para desarrollo, instala `python -m pip install -e ".[dev]"`. [Variables de configuración](.env.example) · [Guía de despliegue y secretos](docs/F5_DEPLOYMENT.md)
 
-Tests (no LLM/API credentials needed):
+## Contrato CSV y KPI
 
-```bash
-python -m pytest -q -W error
-```
+Usa UTF-8, cabecera, separador coma y punto decimal. Cada fila representa una observación por fecha, campaña y canal. Las nueve columnas son obligatorias. Las adicionales se descartan. [CSV sintético de ejemplo](data/demo_campaigns.csv)
 
-Recreate the deterministic example data:
-
-```bash
-python scripts_generate_demo.py
-```
-
-## CSV contract
-
-UTF-8, comma delimiter, decimal dot, one record per date/campaign/channel; nine required fields:
-
-| Field | Type |
+| Campos | Tipo y significado |
 |---|---|
-| `date` | ISO date `YYYY-MM-DD` |
-| `campaign`, `channel` | Nonempty strings |
-| `impressions`, `clicks`, `leads`, `conversions` | Nonnegative signed 64-bit integer |
-| `spend`, `revenue` | Nonnegative EUR amount |
+| `date` | Fecha ISO `YYYY-MM-DD` |
+| `campaign`, `channel` | Texto no vacío |
+| `impressions`, `clicks`, `leads`, `conversions` | Enteros no negativos en rango `int64` |
+| `spend`, `revenue` | Importes finitos no negativos en euros |
 
-Additional CSV fields are accepted and discarded before analysis. Invalid required records are rejected with column and line information. Ratios with a zero denominator are displayed as `N/D` in the dashboard and returned as `None` by the SQL module.
+Los datos obligatorios inválidos impiden la carga. Si se registran más clics que impresiones o más conversiones que leads, la interfaz señala la inconsistencia. Los importes se almacenan en `float64`.
 
-**Metrics:** CTR = clicks/impressions; CPC = spend/clicks; CPM = 1,000·spend/impressions; CPL = spend/leads; CPA = spend/conversions; click→lead = leads/clicks; lead→conversion = conversions/leads; ROAS = revenue/spend. Each uses **sum over sum**, not mean of row-level ratios. All financial figures assume EUR.
-
-## F2A SQL engine
-
-Run the five [example queries](src/campaignlens/demo_queries.py) in a Python shell started from the repository root after installation.
-
-```python
-from campaignlens.data_loader import load_campaign_csv
-from campaignlens.db import execute_query
-from campaignlens.demo_queries import DEMO_QUERIES
-
-frame = load_campaign_csv("data/demo_campaigns.csv")
-for name, sql in DEMO_QUERIES.items():
-    result = execute_query(frame, sql)
-    print(name, result.columns, result.rows)
-```
-
-| Example | Expected result on the bundled 840 rows |
+| Indicador | Cálculo sobre el conjunto activo |
 |---|---|
-| Highest campaign spend | Brand - Search, €59,450.79 |
-| Best channel CTR | Search, 5.7139% (the SQL result is a fraction) |
-| CPL by campaign | Eight campaigns, including €9.29 for Brand - Search |
-| Monthly spend | Eleven months, including €21,611.85 in January 2026 |
-| Highest channel ROAS | Search, 4.0105× |
+| Impresiones, clics, inversión, leads, conversiones e ingresos | Suma de cada columna correspondiente |
+| CTR | Σ clics / Σ impresiones |
+| CPC | Σ inversión / Σ clics |
+| CPM | 1.000 × Σ inversión / Σ impresiones |
+| CPL | Σ inversión / Σ leads |
+| CPA | Σ inversión / Σ conversiones |
+| Tasa clic a lead | Σ leads / Σ clics |
+| Tasa lead a conversión | Σ conversiones / Σ leads |
+| ROAS | Σ ingresos / Σ inversión |
 
-`execute_query` returns column names and rows, including column names for empty results. SQL `NULL` becomes Python `None`. Use `NULLIF(SUM(denominator), 0)` in ratios of sums to express how undefined ratios should be handled. The ranking examples exclude groups with a zero denominator. Invalid queries raise `SQLValidationError`. DuckDB execution failures raise `QueryExecutionError`.
+Los ratios con denominador cero o resultado no finito se muestran como `N/D`. Usa `python scripts_generate_demo.py` para regenerar el CSV sintético con semilla 2026. [Implementación de los KPI](src/campaignlens/metrics.py)
 
-The policy allows a single `SELECT` from `campaigns` over the nine canonical columns. It accepts filters, grouping, aggregate filters, ordering and arithmetic. The function allowlist includes `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `NULLIF`, `COALESCE`, `ROUND`, `ABS`, `DATE_TRUNC` (day through year using approved units) and casts to a small set of date and numeric types. Use explicit columns or `COUNT(*)`. CTEs, subqueries, joins, set operations, window functions, qualified table names and external or administrative operations are rejected.
+## Consultas en lenguaje natural
 
-The validator caps input at 8,192 characters and output at 1,000 rows. It retains smaller nonnegative integer `LIMIT` values and rejects limits outside DuckDB's signed `BIGINT` range. Specify `ORDER BY` and tie-breakers when row order matters.
+1. Selecciona la demo o carga un CSV y entra en **Consultas con IA** en una instancia habilitada.
+2. Escribe una pregunta de hasta 500 caracteres y pulsa **Ejecutar consulta**. Elegir un ejemplo solo rellena el campo.
+3. Revisa la explicación, la tabla, el gráfico si procede y **SQL generado**. El resultado se vincula a la pregunta enviada y al CSV activo. Si cambia el dataset, el resultado se limpia.
 
-## F2B questions in Spanish
+Con la demo, «¿Qué campaña tiene mayor inversión?» devuelve **Brand - Search**, con **59.450,79 €**. El proveedor puede devolver una respuesta fuera de alcance. Las consultas rechazadas por la política SQL y los fallos del proveedor o del motor se comunican en la interfaz. [Consultas SQL de referencia](src/campaignlens/demo_queries.py)
 
-Set `OPENAI_API_KEY` in the environment of the process that starts Streamlit. The optional `OPENAI_MODEL` variable defaults to `gpt-6.2-sol`. Select a model that supports Responses and Structured Outputs. Use a valid OpenAI API key with access to that model and available quota. [OpenAI model capabilities](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+## Seguridad y privacidad
 
-In Windows PowerShell, read the key without leaving its value in shell command history.
+- Solo se acepta un `SELECT` sobre `campaigns`, con columnas, funciones y operaciones permitidas. Se bloquean escrituras, acceso externo, `JOIN`, subconsultas y CTE. El SQL está limitado a 8.192 caracteres y la salida, a 1.000 filas.
+- Cada consulta se ejecuta en una conexión nueva de DuckDB en memoria. La ejecución tiene un plazo nativo de cinco segundos, con el acceso externo, las extensiones automáticas y el volcado a disco desactivados.
+- Streamlit procesa los CSV y calcula los resultados en el servidor, remoto en Community Cloud. OpenAI recibe la pregunta, el esquema y las instrucciones estáticas. Las filas del CSV y los resultados de DuckDB se excluyen de la solicitud, que usa `store=false`. Usa datos sintéticos y evita incluir información sensible en las preguntas.
+- La clave se configura en el servidor de la demo privada, con acceso por invitación y controles de gasto. Consulta el [anexo de arquitectura](docs/ARCHITECTURE.md#datos-errores-y-límites-de-aislamiento) y la [auditoría de seguridad](docs/F4_1_QUALITY_SECURITY.md).
 
-```powershell
-$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
-$env:OPENAI_MODEL = 'gpt-6.2-sol'
-python -m streamlit run app.py
-```
+## Evaluación reproducible
 
-Load the synthetic demo, select an example or type a question, and click **«Ejecutar consulta»**. Selecting an example just fills the input. The table shows DuckDB results and the **«SQL generado»** expander shows the model's proposal. F2A validates the proposal, regenerates it and applies the row cap before execution.
+El benchmark F4 fijó **20 preguntas** sobre los 840 registros sintéticos. Evalúa **16 consultas analíticas** frente a un oráculo independiente de Pandas y **4 preguntas fuera de alcance**. El comparador comprueba resultados, dimensiones, unidades y orden cuando se requiere.
 
-| Question | Reference result on the synthetic demo |
-|---|---|
-| ¿Qué campaña tiene mayor inversión? | Brand - Search, €59,450.79 |
-| ¿Qué canal tiene mejor CTR? | Search, 0.0571385 as a fraction |
-| ¿Cuánto se invirtió en enero de 2026? | €21,611.85 |
+| Ejecución real del 11/12/2026 · `gpt-6.2-sol` | Resultado |
+|---|---:|
+| Éxito global | **20/20** |
+| Consultas analíticas correctas · SQL válido · ejecuciones satisfactorias | 16/16 en cada medida |
+| Analíticas incluidas en el prompt · resto de analíticas | 3/3 · 13/13 |
+| Rechazo correcto fuera de alcance | 4/4 |
+| Latencia media · P95 | 1,563 s · 1,955 s |
+| Tokens de entrada · salida | 15.811 · 1.057 |
+| Coste total estimado en esa ejecución | 0,042192 USD |
 
-The app validates a Pydantic contract for `sql` and `out_of_scope` responses. It treats refusals, incomplete responses, invalid output and provider errors as controlled failures. The tests simulate OpenAI transport and check execution on local data. They do not measure live-model accuracy. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)
+El **100 %** se limita a estas 20 preguntas y al CSV congelado. La precisión general del modelo queda sin estimar. La ejecución auditada corresponde al commit [`367f1f8`](https://github.com/JaviHdezOlba/campaignlens-ai/commit/367f1f8b2393e8a0ccf512cd9d7d0966525df824). El informe contiene los SHA-256 del CSV normalizado a LF, el prompt y la evidencia. [Metodología](docs/F4_EVALUATION.md) · [Resultados, hashes y desglose de coste](docs/F4_RESULTS.md#identificación-de-la-ejecución) · [Evidencia JSON](docs/evidence/f4_live_2026-12-11.json)
 
-F2B passed five live integration checks on the synthetic demo. They covered highest campaign spend, best channel CTR, January 2026 spend, best channel ROAS and an out-of-scope prediction question. These checks cover representative flows. The fixed-protocol evaluation is documented in F4.
-
-Questions are limited to 500 characters. The request has a 2,048 output-token budget, a 15-second SDK network timeout and at most one SDK retry on eligible errors. DuckDB's five-second execution deadline applies separately. Live API use can incur charges, including work repeated on a retry.
-
-## F3 results and dashboard
-
-- Both views show the active source, date range and dataset counts. **Resumen** highlights spend, revenue, ROAS and CTR above the two investment charts and groups the remaining ten KPIs below. The validated source rows are available in **«Datos originales del CSV»**.
-- **Consultas con IA** pairs a multiline question composer with a report containing the explanation, table, any chart and the generated SQL. The result is associated with the submitted question and a fingerprint of the active source. Changing the dataset clears it. Editing the question hides a result for another question. Use the top navigation to return to the dashboard. [Workspace design and validation](docs/F4_5_DESIGN.md)
-- Metrics are formatted in Spanish when their SQL expression matches a supported definition, for example `5,71 %`, `4,01x` and `59.450,79 €`. Aliases stay visible. Unrecognized expressions use generic formatting. **Ver valores originales** shows the unrounded DuckDB values and ISO dates.
-- Brief deterministic explanations cover clearly identified rankings and single spend or revenue totals, with separate messages for empty results and out-of-scope questions. Other successful results receive a neutral message. Explanations use the returned rows and SQL structure and run locally.
-- Automatic Plotly charts show bars for a category and a numeric measure, or lines for a date and a numeric measure. Charts require at least two defined values and distinct dimension values. The bar chart is capped at 30 categories for readability. Ambiguous shapes and integers beyond exact browser precision stay in the table.
-
-## F4 reproducible evaluation
-
-`python -m campaignlens.benchmark` runs the fixed 20-question suite offline with a simulated provider, an independent Pandas oracle and the standard SQL execution pipeline. It writes the reference answers and per-case outcomes to `benchmark-results/offline/`. Running the live benchmark again requires explicit cost authorization. [Methodology and commands](docs/F4_EVALUATION.md)
-
-The 11 December 2026 live run passed **20/20 cases** on the frozen synthetic dataset, including **3/3 analytical examples in the prompt**, **13/13 other analytical cases** and **4/4 out-of-scope cases**. The 100% result applies to this protocol. Generalization to other questions and datasets remains unmeasured. [Technical results](docs/F4_RESULTS.md) · [Audited run evidence (JSON)](docs/evidence/f4_live_2026-12-11.json)
-
-## F4.1 quality, security and CI
-
-GitHub Actions runs Ruff and the full test suite on Python 3.12 and 3.13 for pushes to `main` and pull requests targeting `main`. The tests treat warnings as errors, report branch coverage and use simulated provider responses without OpenAI credentials. Locally, after installing the development dependencies, run the same checks.
+Por separado, la última validación del software registró **264 pruebas automatizadas**, con Ruff sin incidencias. Para reproducir las comprobaciones sin llamar a OpenAI, instala el extra `dev` y ejecuta:
 
 ```bash
 python -m ruff check .
-python -m pytest -q -W error --cov=campaignlens --cov=app --cov-branch --cov-report=term-missing
+python -m pytest -q -W error
+python -m campaignlens.benchmark
 ```
 
-See the [quality and security report](docs/F4_1_QUALITY_SECURITY.md) for per-module coverage, dependency audit results and reproduction commands.
+El último comando usa un proveedor simulado y guarda el informe en `benchmark-results/offline/`. [Validación de software](docs/F5_DEPLOYMENT.md#7-validación-de-f5a)
 
-## Structure
+## Despliegue público y privado
+
+Ambas instancias usan Streamlit Community Cloud, Python 3.12 y `app.py`. La demo pública sigue `main`. La privada sigue `deploy/evaluacion` y se actualiza al publicar cambios en esa rama. El manual explica cómo comprobar el acceso de usuarios invitados, actualizar cada rama, revisar secretos y verificar disponibilidad. [Manual de despliegue](docs/F5_DEPLOYMENT.md)
+
+## Limitaciones
+
+- El análisis es descriptivo y requiere un CSV canónico. La demo y el benchmark usan datos sintéticos. Las predicciones, inferencias causales y datos externos quedan fuera del alcance.
+- La generación puede producir SQL inválido o preguntas fuera de alcance. La interfaz muestra gráficos solo para formas de resultado compatibles. La tabla permite comprobar los valores originales.
+- DuckDB y el resto de la aplicación comparten proceso. El ajuste de memoria de DuckDB y el límite de filas restringen partes del trabajo. El producto está diseñado para demostración y evaluación con datos sintéticos. [Riesgos residuales](docs/F4_1_QUALITY_SECURITY.md#riesgos-residuales-y-alcance)
+
+## Estructura del repositorio
 
 ```text
-app.py                       Streamlit UI
-src/campaignlens/schema.py   Canonical CSV schema
-src/campaignlens/data_loader.py CSV validation and quality warnings
-src/campaignlens/metrics.py  KPI functions
-src/campaignlens/charts.py   Deterministic charts
-src/campaignlens/db.py       In-memory SQL execution
-src/campaignlens/sql_validator.py SQLGlot query policy and row limit
-src/campaignlens/demo_queries.py Five reproducible analytical queries
-src/campaignlens/llm_client.py OpenAI Responses request and structured result validation
-src/campaignlens/analysis.py  Natural-language analysis through the F2A executor
-src/campaignlens/presentation.py Spanish formatting and SQL projection metadata
-src/campaignlens/explanations.py Deterministic result summaries
-data/demo_campaigns.csv      Synthetic dataset
-scripts_generate_demo.py     Fixed-seed generator
-tests/                      Unit tests
-docs/SPEC.md                 Full project specification
-docs/PROMPT_ORIGINAL_CODEX.md Original F0 prompt
-AGENTS.md                    Instructions for Codex
+app.py                    Interfaz Streamlit y coordinación de la sesión
+.streamlit/               Configuración de Streamlit y estilos
+src/campaignlens/         Carga, KPI, IA, validación SQL, ejecución y presentación
+data/                     CSV sintético y casos congelados del benchmark
+tests/                    Pruebas automatizadas
+docs/                     Arquitectura, calidad, diseño, despliegue y evidencia F4
+requirements.txt          Instalación de producción
+pyproject.toml            Paquete, dependencias y configuración de herramientas
+scripts_generate_demo.py  Generador de la demo
 ```
-
-## Limitations, security, and privacy
-
-- DuckDB executes the validated AST's regenerated SQL on a fresh in-memory connection with only the canonical DataFrame registered. Configuration disables external access, implicit Python replacement scans, automatic extension installation and loading, and disk spill.
-- DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
-- DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
-- The Streamlit server processes uploaded CSVs and DuckDB results. On Community Cloud this processing takes place on the remote server. OpenAI receives the submitted question and static schema, metric definitions and SQL instructions. CSV rows and query results are excluded from the request, which sets `store=false`. Use synthetic CSVs and keep sensitive data out of questions.
-- The F2B live checks covered five cases. F4 documents the offline checks and the completed live run on the fixed set. Deployment, slides and the demonstration video are pending.
-
-## F5A deployment preparation
-
-For a production-only installation from the repository root, use Python 3.12 and run `python -m pip install -r requirements.txt`. The requirements file installs the package and its runtime dependencies from `pyproject.toml`. The initial Community Cloud deployment starts with the dashboard and uploads available, and with AI queries disabled. See the [deployment and server secrets guide](docs/F5_DEPLOYMENT.md).
-
-## TFM submission requirements and outstanding work
-
-BIG school requires detailed README, GitHub repository (public unless justified), presentation slides and a recorded explanation **with screen capture**. A working deployment is recommended, not strictly imposed in the supplied document. Include links for GitHub, slides, video and optional deployment in this README and the submission form. Login test credentials are needed only if login is added (not planned). The supplied PDF states 20 July 2026; verify the deadline for the actual cohort.
-
-## Project links
-
-- GitHub repository: [CampaignLens AI](https://github.com/JaviHdezOlba/campaignlens-ai)
-- Running demo: _pending deployment_
-- Presentation slides: _pending_
-- Video with screen capture: _pending_

@@ -1,10 +1,10 @@
 # CampaignLens AI · Diseño de la experiencia visual
 
-**Fase F4.5 · Diseño y decisiones de implementación.** Base de la auditoría F4.5A en `feat/f4-5-design`, commit `ac0ecdeb81bfe056c96be7dea19000e7a6a689f2`. El alcance funcional lo definen la [especificación](SPEC.md) y el [README](../README.md).
+**Registro histórico del diseño F4.5.** Las propuestas y observaciones iniciales corresponden a la auditoría F4.5A en `feat/f4-5-design`, commit `ac0ecdeb81bfe056c96be7dea19000e7a6a689f2`. Los cierres de cada iteración recogen las decisiones aplicadas. El alcance vigente está en la [especificación](SPEC.md) y el [README](../README.md).
 
 ## 1. Auditoría UX/UI
 
-| Observación en la versión actual | Consecuencia para el usuario | Decisión de diseño |
+| Observación en la versión auditada | Consecuencia para el usuario | Decisión de diseño |
 |---|---|---|
 | El nombre, la descripción y el cargador ocupan espacio vertical antes de la navegación. El cargador sigue visible con un dataset validado. | Se tarda en llegar a los KPI y cambiar de fuente compite con la lectura diaria. | Reservar la barra lateral para identidad y navegación. Mantener el origen y el periodo en una cabecera compacta con un control de gestión siempre accesible. |
 | Se usan pestañas después del bloque de datos y se renderizan ambos cuerpos en cada ejecución del script. | El cambio de contexto pierde visibilidad cuando la página crece. Si se separan las vistas, contadores y pruebas basados en la presencia simultánea dejan de describir la pantalla. | Mostrar una sección por vez dentro del mismo script. Preservar el contexto activo y el borrador al navegar. |
