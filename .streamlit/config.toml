@@ -3,6 +3,7 @@ maxUploadSize = 10
 
 [client]
 toolbarMode = "minimal"
+showErrorDetails = "none"
 
 [theme]
 base = "light"

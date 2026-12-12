@@ -170,8 +170,12 @@ AGENTS.md                    Instructions for Codex
 - DuckDB executes the validated AST's regenerated SQL on a fresh in-memory connection with only the canonical DataFrame registered. Configuration disables external access, implicit Python replacement scans, automatic extension installation and loading, and disk spill.
 - DuckDB applies its native 5-second query execution timeout. A timed-out query raises `QueryExecutionError`. CSV loading and SQL validation are outside this deadline. [DuckDB 2.0 execution timeout](https://duckdb.org/docs/2.0/configuration/pragmas#maximum-execution-time)
 - DuckDB and SQLGlot run inside the application process. A query may scan or aggregate the full input to produce the capped output. The 256 MB memory setting applies to engine-managed memory. Public execution of untrusted SQL would require separate process isolation and enforced resource limits. [DuckDB security guidance](https://duckdb.org/docs/current/operations_manual/securing_duckdb/overview)
-- OpenAI receives the question and static schema, metric definitions and SQL instructions. The CSV, original rows and query results stay local. The request sets `store=false`. Keep the key out of GitHub and avoid including sensitive data in a question. `.env.example` documents the variables and the app reads the process environment.
+- The Streamlit server processes uploaded CSVs and DuckDB results. On Community Cloud this processing takes place on the remote server. OpenAI receives the submitted question and static schema, metric definitions and SQL instructions. CSV rows and query results are excluded from the request, which sets `store=false`. Use synthetic CSVs and keep sensitive data out of questions.
 - The F2B live checks covered five cases. F4 documents the offline checks and the completed live run on the fixed set. Deployment, slides and the demonstration video are pending.
+
+## F5A deployment preparation
+
+For a production-only installation from the repository root, use Python 3.12 and run `python -m pip install -r requirements.txt`. The requirements file installs the package and its runtime dependencies from `pyproject.toml`. The initial Community Cloud deployment starts with the dashboard and uploads available, and with AI queries disabled. See the [deployment and server secrets guide](docs/F5_DEPLOYMENT.md).
 
 ## TFM submission requirements and outstanding work
 
