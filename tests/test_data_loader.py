@@ -64,8 +64,36 @@ def test_invalid_utf8(minimal_csv):
 
 
 def test_invalid_date(minimal_csv):
-    with pytest.raises(DatasetValidationError, match="date.*Líneas incorrectas: 2"):
+    with pytest.raises(DatasetValidationError, match=r"date.*Registros de datos incorrectos: 1\."):
         load_campaign_csv(replace_csv(minimal_csv, "2026-01-01", "2026-02-31"))
+
+
+def test_quoted_multiline_text_is_preserved(minimal_csv):
+    payload = minimal_csv.replace(b",Brand,", b',"Brand\nSearch",', 1)
+    assert load_campaign_csv(payload)["campaign"].tolist() == ["Brand\nSearch", "Brand"]
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement", "message"),
+    [
+        (b"50.0", b"invalid", r"spend.*Registros de datos incorrectos: 2\."),
+        (b"80.0", b"80.0,extra", r"Número de columnas incorrecto en el registro de datos 2:"),
+        (b"Brand,Search,100,1", b" ,Search,100,1", r"campaign.*Registros de datos incorrectos: 2\."),
+    ],
+)
+def test_errors_after_quoted_multiline_text_count_data_records(minimal_csv, original, replacement, message):
+    payload = minimal_csv.replace(b",Brand,", b',"Brand\nSearch",', 1).replace(original, replacement)
+    with pytest.raises(DatasetValidationError, match=message):
+        load_campaign_csv(payload)
+
+
+def test_count_errors_list_multiple_data_records(minimal_csv):
+    header, first, second = minimal_csv.splitlines(keepends=True)
+    invalid_first = first.replace(b",1000,", b",invalid,")
+    invalid_last = second.replace(b",100,", b",invalid,")
+    valid_middle = first.replace(b",Brand,", b',"Brand\nSearch",')
+    with pytest.raises(DatasetValidationError, match=r"impressions.*Registros de datos incorrectos: 1, 3\."):
+        load_campaign_csv(header + invalid_first + valid_middle + invalid_last)
 
 
 def test_invalid_date_format(minimal_csv):
@@ -106,7 +134,7 @@ def test_infinite_money(minimal_csv):
 @pytest.mark.parametrize(("column", "original"), [("spend", "200.0"), ("revenue", "500.0")])
 @pytest.mark.parametrize("value", ["-1e-500", "-5e-324", "-1e-999999999999999999999", "1e309"])
 def test_rejects_out_of_range_monetary_values(minimal_csv, column, original, value):
-    with pytest.raises(DatasetValidationError, match=rf"{column}.*Líneas incorrectas: 2"):
+    with pytest.raises(DatasetValidationError, match=rf"{column}.*Registros de datos incorrectos: 1\."):
         load_campaign_csv(replace_csv(minimal_csv, original, value))
 
 
@@ -168,7 +196,7 @@ def test_demo_file_exists_and_valid():
 def test_extra_field_in_row_is_rejected(minimal_csv):
     lines = minimal_csv.decode().splitlines()
     malformed = "\n".join([lines[0], lines[1] + ",unexpected", lines[2]])
-    with pytest.raises(DatasetValidationError, match="Número de columnas incorrecto"):
+    with pytest.raises(DatasetValidationError, match="Número de columnas incorrecto en el registro de datos 1:"):
         load_campaign_csv(malformed.encode())
 
 
@@ -179,7 +207,7 @@ def test_oversized_integer_rejected(minimal_csv):
 
 @pytest.mark.parametrize("value", ["9223372036854775808.0", "1.00000000000000001", "-1e-500"])
 def test_counts_reject_invalid_values_that_float_rounding_would_hide(minimal_csv, value):
-    with pytest.raises(DatasetValidationError, match="impressions.*2"):
+    with pytest.raises(DatasetValidationError, match=r"impressions.*Registros de datos incorrectos: 1\."):
         load_campaign_csv(replace_csv(minimal_csv, ",1000,100,", f",{value},100,"))
 
 

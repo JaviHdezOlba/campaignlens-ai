@@ -21,6 +21,7 @@ from campaignlens.presentation import (
     result_column_labels,
     result_table,
 )
+from campaignlens.sql_validator import MAX_RESULT_ROWS
 
 OVERVIEW = "Resumen"
 QUESTIONS = "Consultas con IA"
@@ -188,6 +189,10 @@ def show_report(result: AnalysisResult, question: str, source: str, period: str,
                 )
                 count = len(result.rows)
                 st.text("1 fila devuelta" if count == 1 else f"{format_value(count)} filas devueltas")
+            if count == MAX_RESULT_ROWS:
+                st.info(
+                    f"La consulta alcanzó el límite de {format_value(MAX_RESULT_ROWS)} filas. Podría haber más registros."
+                )
             st.dataframe(
                 result_table(view, original=original), key="analysis_table",
                 column_config=None if original else result_column_labels(view),

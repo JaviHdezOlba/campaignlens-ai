@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from openai import APIError, AuthenticationError, PermissionDeniedError, RateLimitError
 
-from campaignlens.llm_client import MAX_OUTPUT_TOKENS, SYSTEM_PROMPT, SQLGenerationResult
+from campaignlens.llm_client import F4_SYSTEM_PROMPT, MAX_OUTPUT_TOKENS, SQLGenerationResult
 
 PRICE = {
     "model": "gpt-6.2-sol",
@@ -92,7 +92,7 @@ def estimated_cost(usage: Usage | None, model: str | None, tier: str | None) -> 
 
 
 def reserve_for(question: str) -> Decimal:
-    prompt = {"instructions": SYSTEM_PROMPT, "input": question, "schema": SQLGenerationResult.model_json_schema()}
+    prompt = {"instructions": F4_SYSTEM_PROMPT, "input": question, "schema": SQLGenerationResult.model_json_schema()}
     input_estimate = len(json.dumps(prompt, ensure_ascii=False).encode("utf-8")) + 1024
     # Treat every estimated input token as a 12-hour cache write for the spending estimate.
     return (input_estimate * _RATES["cache_write_12h"] + MAX_OUTPUT_TOKENS * _RATES["output"]) / _MILLION
@@ -113,6 +113,7 @@ class RecordedResponses:
     def create(self, **kwargs):
         if self.calls or kwargs["store"] is not False:
             raise RuntimeError("Cada caso requiere una única petición con store=False.")
+        kwargs["instructions"] = F4_SYSTEM_PROMPT
         if self._live:
             kwargs["service_tier"] = PRICE["service_tier"]
         self.calls += 1

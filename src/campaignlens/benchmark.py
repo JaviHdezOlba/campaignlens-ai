@@ -26,7 +26,7 @@ from campaignlens.benchmark_client import PRICE, FixtureResponses, RecordedRespo
 from campaignlens.benchmark_compare import ABS_TOL, REL_TOL, compare
 from campaignlens.benchmark_oracle import Case, load_reference_data, reference_rows
 from campaignlens.data_loader import load_campaign_csv
-from campaignlens.llm_client import DEFAULT_MODEL, EXAMPLE_QUESTIONS, MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS, SYSTEM_PROMPT
+from campaignlens.llm_client import DEFAULT_MODEL, EXAMPLE_QUESTIONS, F4_SYSTEM_PROMPT, MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_SECONDS
 
 ROOT = Path(__file__).resolve().parents[2]
 CASE_LIMIT = 20
@@ -58,7 +58,7 @@ def load_manifest(root: Path = ROOT) -> tuple[dict, tuple[Case, ...]]:
         raise ValueError("El orden o los identificadores del benchmark no coinciden con el protocolo.")
     if tuple(case.question for case in cases if case.known) != EXAMPLE_QUESTIONS:
         raise ValueError("Los casos conocidos no coinciden con los ejemplos del prompt.")
-    if sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest() != manifest["prompt_sha256"]:
+    if sha256(F4_SYSTEM_PROMPT.encode("utf-8")).hexdigest() != manifest["prompt_sha256"]:
         raise ValueError("El prompt no coincide con la versión congelada para F4.")
     return manifest, cases
 

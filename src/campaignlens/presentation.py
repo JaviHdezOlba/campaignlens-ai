@@ -164,13 +164,24 @@ def _measure(node: exp.Expr) -> Measure | None:
         return None
     inner_scale, numerator = _scale(division.this)
     denominator = unwrap_parentheses(division.expression)
+    factor = scale * inner_scale
+    scaled_denominator = isinstance(denominator, exp.Div)
+    if scaled_denominator:
+        divisor = unwrap_parentheses(denominator.expression)
+        if (
+            factor != 1 or not isinstance(divisor, exp.Literal)
+            or not divisor.is_number or divisor.this not in {"1000", "1000.0"}
+        ):
+            return None
+        denominator = unwrap_parentheses(denominator.this)
     if isinstance(denominator, exp.Nullif):
         zero = denominator.expression
         if not isinstance(zero, exp.Literal) or not zero.is_number or zero.this not in {"0", "0.0"}:
             return None
         denominator = denominator.this
     columns = (_sum_column(numerator), _sum_column(denominator))
-    factor = scale * inner_scale
+    if scaled_denominator:
+        return METRICS["cpm"] if columns == ("spend", "impressions") else None
     metric = METRICS.get(_RATIOS.get((*columns, factor), ""))
     if factor == 100:
         base = METRICS.get(_RATIOS.get((*columns, 1), ""))

@@ -27,10 +27,10 @@ class DatasetValidationError(ValueError):
     """The uploaded dataset does not satisfy the public CSV contract."""
 
 
-def _problem_rows(mask: pd.Series, limit: int = 5) -> str:
-    """Return 1-based CSV line numbers, accounting for the header."""
-    lines = (mask[mask].index.to_numpy() + 2).tolist()[:limit]
-    return ", ".join(str(line) for line in lines)
+def _problem_records(mask: pd.Series, limit: int = 5) -> str:
+    """Return 1-based data record numbers, excluding the header."""
+    records = (mask[mask].index.to_numpy() + 1).tolist()[:limit]
+    return ", ".join(str(record) for record in records)
 
 
 def _check_upload_size(size: int) -> None:
@@ -127,10 +127,10 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         missing = [c for c in REQUIRED_COLUMNS if c not in header]
         if missing:
             raise DatasetValidationError("Faltan columnas obligatorias: " + ", ".join(missing))
-        for line_no, row in enumerate(reader, start=2):
+        for record_number, row in enumerate(reader, start=1):
             if len(row) != len(header):
                 raise DatasetValidationError(
-                    f"Número de columnas incorrecto en el registro {line_no}: "
+                    f"Número de columnas incorrecto en el registro de datos {record_number}: "
                     f"se esperaban {len(header)} y hay {len(row)}."
                 )
     except (csv.Error, StopIteration) as exc:
@@ -155,7 +155,7 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         invalid = frame[col].str.strip().eq("")
         if invalid.any():
             raise DatasetValidationError(
-                f"'{col}' tiene valores vacíos en las líneas: {_problem_rows(invalid)}."
+                f"'{col}' tiene valores vacíos. Registros de datos incorrectos: {_problem_records(invalid)}."
             )
         frame[col] = frame[col].str.strip()
 
@@ -166,7 +166,7 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
     if invalid_date.any():
         raise DatasetValidationError(
             "'date' debe ser una fecha válida YYYY-MM-DD. "
-            f"Líneas incorrectas: {_problem_rows(invalid_date)}."
+            f"Registros de datos incorrectos: {_problem_records(invalid_date)}."
         )
     frame["date"] = parsed_dates
 
@@ -175,7 +175,7 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         invalid = values.isna()
         if invalid.any():
             raise DatasetValidationError(
-                f"'{col}' debe ser un entero no negativo. Líneas incorrectas: {_problem_rows(invalid)}."
+                f"'{col}' debe ser un entero no negativo. Registros de datos incorrectos: {_problem_records(invalid)}."
             )
         frame[col] = values.astype("int64")
 
@@ -186,7 +186,8 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         invalid = invalid_sign | values.isna() | ~np.isfinite(values) | (values < 0)
         if invalid.any():
             raise DatasetValidationError(
-                f"'{col}' debe ser un importe finito y no negativo. Líneas incorrectas: {_problem_rows(invalid)}."
+                f"'{col}' debe ser un importe finito y no negativo. "
+                f"Registros de datos incorrectos: {_problem_records(invalid)}."
             )
         amounts = values.astype("float64")
         sum_amounts(amounts)
