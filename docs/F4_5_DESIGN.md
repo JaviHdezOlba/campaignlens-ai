@@ -311,3 +311,20 @@ El CSS se ancla a contenedores con claves propias y al estado accesible `aria-ch
 **Verificación.** Ruff pasó. Pytest con `-W error` superó 262 pruebas en Python 3.12.10 (21,21 s) y 3.13.14 (13,41 s). En Python 3.12 la cobertura combinada fue del 92,87 %, con 95,18 % de sentencias y 86,36 % de ramas. El benchmark offline obtuvo 20/20 con respuestas simuladas. El servidor de revisión aplicó el mock en cada rerun y bloqueó conexiones externas. En Chrome se comprobaron Resumen e IA a 1.440, 1.024, 768, 390 y 320 px, sin desbordamiento horizontal de la página. A 320 px se verificó con teclado el cambio de vista y la apertura del gestor de datos.
 
 **Autocrítica.** Las etiquetas directas y las listas alineadas reducen el trabajo para encontrar una cifra. La tabla y el desplegable SQL conservan la interacción nativa de Streamlit. Las tablas anchas siguen necesitando desplazamiento interno en móvil. Otro pase general de estilo aportaría poco frente a verificar lectores de pantalla, otros navegadores y dispositivos físicos.
+
+## Cierre de F4.5
+
+### Nota contextual de mes parcial en consultas con IA
+
+El informe muestra una nota junto al gráfico cuando la consulta produce una serie temporal identificada como mensual por su expresión SQL, el último mes devuelto coincide con el de la fecha máxima del CSV activo y esa fecha es anterior al último día natural del mes. En la consulta de evolución mensual de la demo, el texto es «11/2026 es un mes parcial. El CSV llega hasta el 09/11/2026». La nota describe la cobertura del CSV. Los periodos sin registros siguen ausentes y la serie conserva los valores devueltos por SQL.
+
+Las [pruebas de interfaz con el proveedor simulado](../tests/test_f3_app.py) comprueban que la nota de noviembre aparece junto con el gráfico y la tabla de 11 filas, y que se omite en dos casos: cuando la consulta excluye el último mes del CSV y cuando el CSV llega al último día del mes devuelto.
+
+### Validación definitiva
+
+| Entorno | Comprobación | Resultado |
+|---|---|---|
+| Local, Python 3.12.10 | `python -m pytest -q -W error` | 264 pruebas superadas en 12,30 s |
+| Local | Ruff | Sin incidencias |
+| Local | Benchmark F4 offline | 20/20 casos con respuestas simuladas |
+| GitHub Actions | Python 3.12 y Python 3.13 | Ambos trabajos superados. [Ejecución de CI de la PR #2](https://github.com/JaviHdezOlba/campaignlens-ai/actions/runs/48908124024) |
