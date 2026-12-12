@@ -35,7 +35,7 @@ def _problem_records(mask: pd.Series, limit: int = 5) -> str:
 
 def _check_upload_size(size: int) -> None:
     if size > MAX_UPLOAD_BYTES:
-        raise DatasetValidationError("El archivo supera el límite de 10 MB.")
+        raise DatasetValidationError("El archivo supera el límite de 10 MiB.")
 
 
 def _read_bytes(data: bytes | bytearray | io.BytesIO | str | Path) -> bytes:

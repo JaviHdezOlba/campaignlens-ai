@@ -8,7 +8,7 @@ from html import escape
 import pandas as pd
 import plotly.graph_objects as go
 
-from campaignlens.presentation import METRICS, ResultView, format_value, is_numeric
+from campaignlens.presentation import METRICS, ResultView, format_value, is_numeric, result_label
 
 _INDIGO = "#3454C5"
 _TEAL = "#087E74"
@@ -149,15 +149,15 @@ def result_chart(view: ResultView) -> go.Figure | None:
     points = list(zip(dimensions, values))
     if temporal:
         points.sort(key=lambda point: point[0])
-    else:
+    elif view.query is None or view.query.args.get("order") is None:
         points.sort(key=lambda point: (point[1] is None, -(point[1] or 0), point[0]))
     x_values, y_values = zip(*points)
 
     dimension, measure = view.measures[x_index], view.measures[y_index]
-    x_label = escape(dimension.label if dimension else result.columns[x_index])
-    y_label = escape(measure.label if measure else result.columns[y_index])
-    unit = f" ({measure.unit})" if measure and measure.unit else ""
-    axis = {"title": y_label + unit}
+    x_label = escape(result_label(view, x_index) or result.columns[x_index])
+    if x_values != dimensions:
+        x_label += " (orden cronológico)" if temporal else " (por valor descendente)"
+    axis = {"title": escape(result_label(view, y_index) or result.columns[y_index])}
     if measure and measure.kind == "fraction":
         axis["tickformat"] = ".1%"
     elif measure and measure.kind == "money":

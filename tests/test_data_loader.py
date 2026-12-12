@@ -173,7 +173,9 @@ def test_rejects_overflow_even_when_rounded_sum_looks_finite(minimal_csv):
 
 
 def test_max_file_size():
-    with pytest.raises(DatasetValidationError, match="10 MB"):
+    assert MAX_UPLOAD_BYTES == 10 * 1024 * 1024
+    data_loader._check_upload_size(MAX_UPLOAD_BYTES)
+    with pytest.raises(DatasetValidationError, match="10 MiB"):
         load_campaign_csv(b"a" * (MAX_UPLOAD_BYTES + 1))
 
 
@@ -227,7 +229,7 @@ def test_generic_stream_reads_at_most_the_limit_plus_one(monkeypatch):
             assert size == 33
             return b"x" * size
 
-    with pytest.raises(DatasetValidationError, match="10 MB"):
+    with pytest.raises(DatasetValidationError, match="10 MiB"):
         load_campaign_csv(Stream())
 
 
@@ -235,7 +237,7 @@ def test_valid_path_and_oversized_in_memory_upload(tmp_path, minimal_csv, monkey
     path = tmp_path / "synthetic.csv"
     path.write_bytes(minimal_csv)
     assert len(load_campaign_csv(path)) == 2
-    with pytest.raises(DatasetValidationError, match="10 MB"):
+    with pytest.raises(DatasetValidationError, match="10 MiB"):
         monkeypatch.setattr(data_loader, "MAX_UPLOAD_BYTES", len(minimal_csv) - 1)
         load_campaign_csv(BytesIO(minimal_csv))
 
