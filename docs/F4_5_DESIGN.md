@@ -1,6 +1,6 @@
 # CampaignLens AI · Diseño de la experiencia visual
 
-**Fase F4.5A · Especificación para F4.5B.** Base revisada en `feat/f4-5-design`, commit `ac0ecdeb81bfe056c96be7dea19000e7a6a689f2`. El alcance funcional lo definen la [especificación](SPEC.md), el [README](../README.md) y el comportamiento actual de la aplicación.
+**Fase F4.5 · Diseño y decisiones de implementación.** Base de la auditoría F4.5A en `feat/f4-5-design`, commit `ac0ecdeb81bfe056c96be7dea19000e7a6a689f2`. El alcance funcional lo definen la [especificación](SPEC.md) y el [README](../README.md).
 
 ## 1. Auditoría UX/UI
 
@@ -14,7 +14,7 @@
 | Los estados existen como alertas, mensajes y `st.spinner`. La falta de clave deshabilita la IA y el CSV inválido detiene la vista. | El siguiente paso debe ser evidente sin dejar a la persona buscando el cargador o interpretando un fallo como un dato. | Mostrar mensajes junto a la acción que los resuelve. Conservar navegación y gestión de datos si falta el conjunto o falla su validación. |
 | La sesión usa la fuente y el SHA-256 del contenido y guarda el resultado con la pregunta. El nombre del archivo no determina su identidad. | Una navegación condicional puede eliminar widgets del árbol y perder el borrador o el archivo si se monta en la vista equivocada. | Mantener el cargador común a ambas secciones, conservar las claves y verificar la persistencia de los widgets de IA. |
 
-Hallazgos obtenidos al revisar [estructura, datos y navegación](../app.py#L22-L104), [gráficos y consultas](../app.py#L105-L174), y al ejecutar las pruebas de Streamlit. La auditoría distingue lo observado en el código y en el árbol de AppTest de la comprobación visual en navegador, que queda como criterio de F4.5B.
+Hallazgos obtenidos al revisar el `app.py` de la base y ejecutar las pruebas de Streamlit. La auditoría inicial describe el código y el árbol de AppTest. El cierre recoge por separado la comprobación en navegador de F4.5B.
 
 ## 2. Dirección visual
 
@@ -43,11 +43,11 @@ La superficie principal es luminosa, con navegación navy y acciones índigo. El
 
 | Elemento | Especificación |
 |---|---|
-| Tipografía | `font = "sans serif"` y `codeFont = "monospace"`, fuentes nativas sin descarga externa. Base 16 px. Escala H1–H6 de 32, 24, 18, 16, 14 y 13 px. Pesos 650 para H1–H2, 600 para H3–H6 y 400 para cuerpo. Metadatos como texto secundario de 14 px, mediante `st.caption` cuando el tamaño y contraste nativos sean suficientes. |
+| Tipografía | `font = "sans serif"` y `codeFont = "monospace"`, fuentes nativas sin descarga externa. Base 16 px. Escala H1–H6 de 36, 24, 18, 16, 14 y 13 px. Pesos 700 para H1, 650 para H2–H3, 600 para H4–H6 y 400 para cuerpo. Los metadatos usan texto secundario. |
 | Valores y jerarquía | `metricValueFontSize = "1.625rem"` y `metricValueFontWeight = 650` globales. La prioridad de los cuatro KPI se expresa con posición, tarjeta individual y más espacio. Las métricas secundarias comparten bloques con subtítulo. La cifra se formatea con `format_value`. |
 | Ritmo y forma | Escala de espacio de 4, 8, 16, 24 y 32 px a tamaño base. Usar `gap="small"` en cuadrículas, `"medium"` entre secciones amplias y `"xsmall"` entre elementos de una etiqueta o acción. Tarjetas de radio 12 px, botones de 8 px, borde de 1 px y sombra cero en superficies persistentes. Se conserva la elevación nativa del popover. |
 | Iconografía | Material Symbols nativos junto a acciones con nombre visible. `:material/dataset:` en gestión de datos y `:material/play_arrow:` en ejecución. La fuente sintética se identifica con texto. Los iconos de alertas acompañan su mensaje. |
-| Marca | Logotipo tipográfico, sin imagen ni fuente remota. Mantener `page_title="CampaignLens AI"` y el icono de monitorización de la pestaña del navegador. |
+| Marca | Logotipo tipográfico acompañado de una firma de tres barras geométricas CSS, excluida del árbol accesible. Mantener `page_title="CampaignLens AI"` y el icono de monitorización de la pestaña del navegador. |
 
 ## 4. Arquitectura de información y estado
 
@@ -78,6 +78,7 @@ CampaignLens AI       Resumen                             [Gestionar datos]
 ○ Consultas con IA    <avisos de calidad si corresponden>
 
                       [ Inversión ] [ Ingresos ] [ ROAS ] [ CTR ]
+                      [ Inversión diaria en el tiempo ] [ Inversión por canal ]
 
                       Alcance y coste de tráfico
                       [ Impresiones ] [ Clics ] [ Coste por clic ] [ Coste por mil impresiones ]
@@ -85,11 +86,10 @@ CampaignLens AI       Resumen                             [Gestionar datos]
                       [ Leads ] [ Conversiones ] [ CPL ] [ CPA ] [ Clic a lead ] [ Lead a conversión ]
                       N/D indica un valor indefinido.  [Cómo se calculan los ratios ▸]
 
-                      [ Inversión diaria en el tiempo ] [ Inversión por canal ]
                       [ Datos originales del CSV ▸ ]
 ```
 
-Inversión, ingresos, ROAS y CTR ocupan la fila de lectura rápida. Los otros diez indicadores conservan etiquetas y valores de `METRICS`. Las siglas se usan aquí para abreviar el esquema. El `st.expander` de definiciones explica los cocientes de sumas y el factor del CPM, remitiendo al mismo contrato de datos.
+Inversión, ingresos, ROAS y CTR ocupan la fila de lectura rápida. Los gráficos aparecen inmediatamente después para ofrecer contexto visual en la primera pantalla de escritorio. Los otros diez indicadores conservan etiquetas y valores de `METRICS`. En las tarjetas de coste, la etiqueta identifica el denominador completo y el valor lleva el símbolo €. SQL conserva su presentación por unidad. El `st.expander` de definiciones explica los cocientes de sumas y el factor del CPM.
 
 ### Consultas con IA
 
@@ -114,12 +114,12 @@ CampaignLens AI       Consultas con IA                    [Gestionar datos]
                       [ SQL generado ▸ ]
 ```
 
-Los ejemplos son los de `EXAMPLE_QUESTIONS`: «¿Qué campaña tiene mayor inversión?», «¿Qué canal tiene mejor CTR?» y «¿Cuánto se invirtió en enero de 2026?». Se muestran con su pregunta completa. Un `st.text_area` de unos 104 px admite preguntas con varias condiciones o periodos. `st.button` de tipo primario conserva «Ejecutar consulta». La indicación de privacidad queda junto a la acción y explica que el CSV y los resultados se procesan localmente. Usar `st.text` para la pregunta enviada y cualquier texto libre procedente de los datos. Mantener `st.code(language="sql")` para el SQL.
+Los ejemplos son los de `EXAMPLE_QUESTIONS`. Las etiquetas «Mayor inversión por campaña», «Mejor CTR por canal» e «Inversión de enero de 2026» caben en móvil y al seleccionarlas aparece la pregunta completa en el editor. Un `st.text_area` de unos 104 px admite preguntas con varias condiciones o periodos. `st.button` de tipo primario conserva «Ejecutar consulta». La indicación de privacidad queda junto a la acción y explica que el CSV y los resultados se procesan localmente. La pregunta enviada se muestra como texto plano. El detalle técnico usa `st.code(language="sql")`.
 
 | Estado | Qué ve la persona y qué puede hacer |
 |---|---|
-| Inicio sin dataset | Cabecera y «Gestionar datos» visibles. Bloque «Carga un CSV o usa la demostración con datos sintéticos». No se pintan cifras ni tablas vacías de ejemplo. |
-| Validación de CSV | Durante la lectura se puede usar un spinner nativo «Validando CSV…» en el área común. Después, origen, periodo y recuentos con confirmación. Si hay observaciones de consistencia, indicar el texto actual de `get_data_quality_warnings()` junto al contexto. |
+| Inicio sin dataset | Cabecera y «Gestionar datos» visibles. Tarjeta «Añade tus datos de campaña» con acceso directo a la demostración mediante `start_demo`. Sin cifras ni tablas de ejemplo. |
+| Validación de CSV | Tras la carga se muestran origen, periodo y recuentos con confirmación. Si hay observaciones de consistencia, se indica el texto actual de `get_data_quality_warnings()` junto al contexto. |
 | CSV inválido o ilegible | Error «No se pudo cargar el CSV» con detalle controlado de la validación y «Gestionar datos» disponible para reemplazarlo o pasar a la demo. Se retiran cifras y resultados anteriores. |
 | IA sin configurar | Aviso «Las consultas con IA requieren configurar `OPENAI_API_KEY` en el servidor». Ejemplos, campo y botón deshabilitados. El Resumen y el CSV siguen disponibles. Un resultado válido de la sesión puede seguir visible si coincide con la pregunta y la fuente. |
 | IA disponible y sin resultado | Compositor y ejemplos habilitados. La zona de resultado permanece vacía hasta la primera ejecución. Pregunta en blanco al pulsar → advertencia junto al control, sin llamada. |
@@ -135,10 +135,10 @@ Los ejemplos son los de `EXAMPLE_QUESTIONS`: «¿Qué campaña tiene mayor inver
 | Componente | Implementación en F4.5B |
 |---|---|
 | Contenedor del área de trabajo | `st.container(width=1440)` como ancho máximo de referencia y `width="stretch"` para sus secciones. El orden de los elementos coincide con el de lectura. Sin barra fija sobre los controles. |
-| Contexto de datos | `st.container(key="dataset_context", border=True)`. Texto de origen y recuentos con envoltura. Confirmar validación mediante texto visible. Los errores se sitúan fuera del popover para que se vean aunque esté cerrado. |
+| Contexto de datos | Contenedor con clave `dataset_context`. Texto de origen y recuentos con envoltura. La etiqueta de validación o de datos sintéticos permanece visible. Los errores se sitúan fuera del popover para que se vean aunque esté cerrado. |
 | KPI principales | Cuatro `st.metric` dentro de contenedores con claves `kpi_primary_*` para sus superficies. `height="stretch"` en la métrica y altura de fila por contenido. Etiqueta y valor completos, con ayuda para CTR y ROAS. Si un valor extremo no cabe, prever texto nativo de lectura completa en la misma tarjeta. |
-| KPI secundarios | Dos bloques con `st.subheader` y cuadrícula `st.grid(columns=4, min_column_width=180, gap="small")`. Separar con espacio y mantener las etiquetas del catálogo. |
-| Tarjetas de gráficos | `st.grid(columns=2, min_column_width=390, gap="small")` y `st.container(border=True)` por gráfico. Título fuera de Plotly. Altura de referencia de 320 px en los dos originales para mantener alineación. Los datos originales quedan disponibles para contrastar las cifras. |
+| KPI secundarios | Dos bloques con `st.subheader` y cuadrícula `st.grid(columns=4, min_column_width=160, gap="small")`. Mantener las etiquetas del catálogo. |
+| Tarjetas de gráficos | `st.grid(columns=2, min_column_width=375, gap="small")` y un contenedor con clave por gráfico. Título fuera de Plotly. Altura de 294 px del gráfico en los dos originales para alinear las tarjetas. Los datos originales quedan disponibles para contrastar las cifras. |
 | Tablas | `st.dataframe(width="stretch", hide_index=True)`, cabecera `#E6EDF7` con texto `#111F39`, borde claro y `row_height=34` como punto de partida. Altura automática hasta 8 filas y unos 360 px de altura con desplazamiento interno a partir de 9 filas. Claves `source_data` y `analysis_table`. Toda fila devuelta y toda columna permanecen accesibles. |
 | Divulgación y valores originales | `st.expander("Datos originales del CSV", key="source_data_details")` para las columnas fuente y `st.expander("SQL generado", key="generated_sql")` para detalle técnico. `st.toggle("Ver valores originales", key="show_original")` sobre la tabla de resultados. Mantener el texto «N/D» para los valores ausentes. |
 | Alertas y acciones | Componentes nativos con título si hace falta distinguir el tipo de error. Una acción principal por vista activa. Contexto y ayuda en texto de flujo, con envoltura en pantallas estrechas. |
@@ -158,11 +158,11 @@ Si el tema no da superficie blanca a una tarjeta, usar una hoja estática del pr
 
 | Ancho útil del contenido | Disposición esperada |
 |---|---|
-| Desde ~796 px | Cuatro KPI clave en una línea. Dos gráficos en paralelo. Compositor y tabla de IA en el mismo eje vertical, con toda la anchura disponible. |
-| ~384 a 795 px | Cuatro KPI si hay unos 784 px útiles, en dos filas de dos en anchos inferiores. Un gráfico por fila. Cabecera y metadatos pueden pasar de línea. Cuadrículas secundarias ajustan su número de columnas al espacio. |
-| Menos de ~384 px | KPI y gráficos en una columna. Pregunta, ejemplos e indicación de privacidad con envoltura. Acceso a los datos desde la cabecera aunque la navegación lateral esté plegada. Tablas anchas y SQL permiten desplazamiento interno. |
+| Desde ~808 px | Cuatro KPI clave y gráficos en paralelo. Compositor y tabla de IA en el mismo eje vertical. |
+| ~396 a 807 px | Dos pares de KPI. Las figuras pasan de una a dos columnas a partir de unos 766 px útiles. Cabecera y metadatos pueden pasar de línea. Las cuadrículas secundarias ajustan su número de columnas al espacio. |
+| Menos de ~396 px | KPI clave y gráficos en una columna. Las tarjetas reducen su altura en móvil. Pregunta, ejemplos e indicación de privacidad con envoltura. Acceso a los datos desde la cabecera aunque la navegación lateral esté plegada. Tablas anchas y SQL permiten desplazamiento interno. |
 
-Para los KPI principales, usar dos pares en una cuadrícula exterior de dos columnas con `min_column_width=384` y en cada par una cuadrícula de dos con `min_column_width=184`, todas con `gap="small"`. Los umbrales son aproximados, derivados de los mínimos y huecos de los contenedores, no de píxeles detectados por Python. `st.columns` se reserva para divisiones puntuales de proporción fija que toleren su apilado nativo a 640 px de viewport. [Cuadrícula adaptable](https://docs.streamlit.io/develop/api-reference/layout/st.grid) · [Composición de layouts](https://docs.streamlit.io/develop/concepts/design/layouts-and-containers)
+Los KPI principales usan dos pares en una cuadrícula exterior de dos columnas con `min_column_width=396` y en cada par una cuadrícula de dos con `min_column_width=190`, todas con `gap="small"`. Los umbrales son aproximados y se derivan de la anchura disponible en los contenedores. [Cuadrícula adaptable](https://docs.streamlit.io/develop/api-reference/layout/st.grid) · [Composición de layouts](https://docs.streamlit.io/develop/concepts/design/layouts-and-containers)
 
 - Probar en navegador a 1.440, 1.024, 768, 390 y 320 px de viewport CSS, con lateral abierto y plegado donde proceda, texto ampliado al 200 % y reflujo equivalente a 320 px. Evitar desplazamiento horizontal de página. Admitirlo solo donde la estructura lo requiera, por ejemplo una tabla ancha.
 - Mantener un H1 en el área principal y niveles consecutivos en secciones y tarjetas. Etiquetas explícitas para navegación, archivo, ejemplos, pregunta y conmutador. Mantener la navegación por teclado nativa. Verificar secuencia de Tab, activación por teclado, cierre del popover y foco visible tras navegar y al mostrar un error.
@@ -222,7 +222,7 @@ Referencias de API comprobadas. [Configuración del tema](https://docs.streamlit
 | `test_f3_app.py::test_out_of_scope_stays_visible_without_repeating_request` | «fuera del alcance» en `app.info`, una tabla de origen y 14 métricas junto al resultado. | Mantener mensaje, ausencia de tabla/SQL de IA y una sola invocación. Verificar persistencia tras rerun y navegación y comprobar el dashboard en su vista. |
 | `test_f3_app.py::test_multirow_result_has_table_and_chart` | Tres gráficos en total y 11 filas de última tabla. | Comprobar un gráfico de IA y 11 filas de su tabla. Verificar los dos gráficos del Resumen por separado y que la petición se realiza una sola vez. |
 
-Las pruebas `test_charts.py` comprueban los importes agregados y el eje de canal. Al orientar la barra en horizontal, invertir las aserciones de ejes y mantener importes, categorías y una sola traza. Conservar las pruebas de `test_presentation.py` para alias, formato, valores originales, explicación y elegibilidad del gráfico. Mantener el mock que impide instanciar el SDK real. Usar `app.dataframe(key="analysis_table")` para las tablas y seleccionar los gráficos dentro de su vista, preservando aserciones de tipo y contenido. Para los elementos genéricos, filtrar `app.get(...)` por la clave generada en la versión local.
+Las pruebas `test_charts.py` comprueban los importes agregados y el eje de canal. La prueba de barras horizontales comprueba cantidades, categorías, orientación y origen del eje. `test_presentation.py` conserva la cobertura de alias, formato, valores originales, explicación y elegibilidad del gráfico. Las pruebas de interfaz impiden instanciar el SDK real. Las tablas de solo lectura no exponen su clave en AppTest 1.68. Se comprueba la tabla dentro de su vista por su cardinalidad, esquema y datos, conservando las claves en la aplicación. Para los widgets, se conservan selectores por clave.
 
 Agregar cobertura en F4.5B para volver a IA con borrador y resultado, conservar el CSV mientras cambia la navegación, limitar el envío a un clic explícito y distinguir vacío, fuera de alcance, error de validación SQL y error de ejecución. Verificar también que la ausencia de widget de IA en Resumen no invalida un resultado legítimo.
 
@@ -255,4 +255,59 @@ Agregar cobertura en F4.5B para volver a IA con borrador y resultado, conservar 
 | Accesibilidad y responsive | Verificar teclado, foco, nombres accesibles, contraste y reflujo según §8. A 320 px se puede cargar datos, cambiar de vista, escribir y consultar resultados sin desplazamiento horizontal de la página. Los datos largos se leen mediante la región de detalle correspondiente. |
 | Alcance y regresión | Suite completa con advertencias como errores, lint y benchmark offline correctos. Las preguntas, el prompt, cálculos, política SQL, oráculo, comparador y evidencias F4 se mantienen. La verificación usa mocks. |
 
-**Validación de F4.5A.** Se ejecutó `python -m pytest -q -W error -p no:cacheprovider tests/test_app.py tests/test_f3_app.py tests/test_charts.py tests/test_presentation.py` con un `--basetemp` dedicado. Pasaron 49 pruebas en 5,26 s. También se comprobó el prototipo aislado de componentes con AppTest. El diseño no se ha renderizado todavía en navegador y la comprobación de viewport, contraste efectivo y lector de pantalla pertenece a F4.5B.
+**Validación de F4.5A.** Se ejecutó `python -m pytest -q -W error -p no:cacheprovider tests/test_app.py tests/test_f3_app.py tests/test_charts.py tests/test_presentation.py` con un `--basetemp` dedicado. Pasaron 49 pruebas en 5,26 s. La revisión de los componentes en esta fase se realizó con AppTest.
+
+## Cierre de F4.5B
+
+La lógica de sesión y la llamada a `analyze_question()` están en [app.py](../app.py). La composición del dashboard y el informe está en [workspace.py](../src/campaignlens/workspace.py). El [tema](../.streamlit/config.toml) mantiene el límite de carga y reduce los controles de desarrollo visibles. La [hoja estática](../.streamlit/workspace.css) aplica superficies, ritmo, acentos y marca únicamente dentro de contenedores con claves propias. Los textos pequeños sobre blanco usan el color explícito `#526177`, con contraste de 6,30:1, porque el `st.caption` nativo reducía su opacidad a 0,6.
+
+| Comprobación reproducible | Resultado |
+|---|---|
+| Ruff | Sin incidencias |
+| Pytest con `-W error`, Python 3.12.10 | 257 superados en 18,71 s. Cobertura combinada del 92,96 %. Cobertura de sentencias del 95,10 % y de ramas del 87,02 %. |
+| Pytest con `-W error`, Python 3.13.14 | 257 superados en 11,90 s |
+| Benchmark F4 offline | 20/20 con el proveedor simulado. 16 consultas correctas y cuatro rechazos fuera de alcance. |
+| Fidelidad de la demo | Coincidencia exacta de los 14 KPI frente al commit inicial y de los importes de las 105 fechas y cuatro canales frente a las agregaciones de Pandas. AppTest comprueba además los 14 valores mostrados. |
+
+### Revisión visual y autocrítica
+
+- **Identidad y jerarquía.** La marca de tres barras, el lateral navy y los acentos índigo y teal forman un sistema reconocible. En escritorio se leen las cuatro cifras principales y los dos gráficos antes del desglose. A 768 px se agrupó la fila en dos pares tras observar que cuatro tarjetas recortaban los importes.
+- **Gráficos y tablas.** Plotly usa el mismo lenguaje de color que las tarjetas. La inversión por canal conserva las cifras con barras horizontales. La tabla de IA va antes que su gráfico. El control de valores originales pasó a la izquierda para mantenerlo fuera de la zona de la barra de herramientas de la tabla.
+- **Experiencia de IA.** El compositor guarda la pregunta como borrador y la respuesta tiene su propia tarjeta con la pregunta ejecutada y la fuente. Las etiquetas cortas de los ejemplos evitan el truncamiento a 320 px. Se observaron estados sin datos, consultas correctas, error simulado, resultado vacío, fuera de alcance y falta de clave.
+- **Datos distintos a la demo.** Las pruebas cargan CSV sintéticos alternativos, incluido un reemplazo con el mismo nombre. En Chrome a 320 px se abrió el lateral con espacio, se cambió de sección con las flechas y se abrió el gestor con espacio. Se cargaron dos registros sintéticos y se observó la nueva inversión de 250 € en Resumen.
+- **Límites.** Los controles nativos, especialmente la barra lateral plegada y la cuadrícula de datos, conservan parte de su apariencia y comportamiento de Streamlit. Se verificaron los anchos CSS de 1.440, 1.024, 768, 390 y 320 px en Chrome. Quedan pendientes lectores de pantalla, Safari, dispositivos físicos y la comprobación independiente de ampliación de texto al 200 %.
+
+La revisión de IA se repitió en un servidor aislado con un mock por ejecución y el destino del SDK limitado a localhost. En una pasada previa, una recarga automática del arnés perdió su mock y se rechazó una petición de autenticación con una credencial ficticia. La pasada de cierre utilizó datos sintéticos y respuestas simuladas.
+
+## Refinamiento F4.5B.2
+
+Se revisaron las 24 capturas de F4.5B. En las imágenes de 768 y 1.024 px el lateral ocupaba 300 px y reducía el ancho de los gráficos. A 320 px la marca quedaba detrás del control de apertura. En el Resumen de escritorio, las cuatro tarjetas principales tenían el mismo peso. El informe de IA presentaba el hallazgo en una frase del mismo tamaño que el resto del contenido. La bienvenida mostraba un bloque breve dentro de un área vacía.
+
+| Área | Decisión aplicada |
+|---|---|
+| Navegación | La barra superior navy mantiene visible la marca y contiene un selector nativo con estado seleccionado de alto contraste. Conserva la clave de vista y no ocupa una columna. Se adapta a dos líneas en móvil. [Control segmentado de Streamlit](https://docs.streamlit.io/develop/api-reference/widgets/st.segmented_control) |
+| Resumen | El título identifica el trabajo de campaña. El origen, periodo y dimensiones forman una banda compacta. El bloque financiero navy da prioridad tipográfica a inversión e ingresos. ROAS y CTR tienen superficies independientes y la composición apila los importes a 320 px. Los otros diez indicadores conservan sus grupos. |
+| Gráficos | La tarjeta de la serie diaria recibe más anchura. El eje cuantitativo usa separadores españoles, la rejilla es discreta y el importe exacto aparece en el tooltip. La línea diaria pasa por los mismos 105 días, con segmentos lineales. La agregación por canal conserva los cuatro valores. [Formato de ejes en Plotly](https://plotly.com/python/tick-formatting/) |
+| Inicio | Se conserva la selección explícita del dataset. La bienvenida indica qué ofrece cada área, con un botón destacado para explorar datos sintéticos y acceso al CSV desde la cabecera. |
+| IA | El editor y la acción forman una columna con los ejemplos al lado en escritorio. La conclusión usa una banda teal para los escalares y rankings ya reconocidos por la explicación determinista. Una respuesta multirregistro conserva el orden, la tabla completa, el gráfico aplicable, los valores originales y el SQL plegado. La prueba mensual de 11 filas cabe completa en la tabla. |
+
+El CSS se ancla a contenedores con claves propias y al estado accesible `aria-checked`. La composición de dos columnas del editor usa `:has()` cuando está disponible y conserva el flujo vertical como alternativa. El navegador permitió detectar y corregir el contraste del segmento activo y la separación del símbolo de euro a 320 px.
+
+**Comprobaciones.** Ruff pasó. Pytest con `-W error` superó 258 pruebas en Python 3.12.10 y en 3.13.14. Cobertura combinada del 92,99 % en Python 3.12. El benchmark offline obtuvo 20/20. Los 14 KPI coincidieron exactamente con la referencia y ambas figuras conservaron los valores de sus agregaciones. El arnés de revisión aplicó el mock en cada rerun, eliminó la clave y bloqueó la resolución de nombres y la conexión a direcciones externas en el proceso de verificación.
+
+**Autocrítica.** La diferencia más visible procede de concentrar el contraste en el bloque financiero y en el hallazgo de IA, y de dar distinta anchura a las dos visualizaciones. El selector, el visor de datos y el desplegable SQL siguen siendo nativos para conservar las interacciones y el acceso a la evidencia. La revisión de navegador se limita a Chrome. Siguen pendientes otros motores, un lector de pantalla y dispositivos físicos.
+
+## Acabado F4.5B.3
+
+| Área | Diferencia frente a F4.5B.2 |
+|---|---|
+| Gráficos | Las barras de canal de la demo muestran los euros junto al dato y conservan el tooltip exacto. Los ejes comparten tipografía, rejilla y formato español. La unidad se lee en el encabezado. Los paneles se apilan hasta 800 px para mantener el ancho de las series en tablet y móvil. |
+| Inversión temporal | «Diario» conserva las 105 fechas y los segmentos lineales. «Mensual» agrupa solo los meses con registros, mantiene la selección al volver de IA y señala con rayado y texto los meses cortados por el inicio o fin del CSV. El tooltip indica cuántas fechas tienen registros. No se imputan los días ni los meses ausentes. |
+| Indicadores | Inversión e ingresos alinean su base tipográfica dentro del bloque navy. ROAS y CTR conservan sus superficies. Los diez indicadores secundarios se leen en dos listas con valores tabulares alineados a la derecha y separadores discretos. |
+| Consultas con IA | El informe da más peso a la pregunta ejecutada y separa el hallazgo de la evidencia. Si la proyección ya está reconocida, la tabla muestra nombres como «Campaña», «Mes» e «Inversión total (€)». Los alias ambiguos o en conflicto se conservan. «Ver valores originales» recupera los alias SQL y las cifras originales. |
+
+**Equivalencia numérica.** Los 14 KPI coinciden exactamente con la referencia. Las 105 fechas y los cuatro canales mantienen sus importes. La serie mensual concuerda con una agrupación independiente y suma 194.493,48 € en los 11 meses de la demo. Noviembre suma 6.791,21 €, tiene tres fechas con registros y se marca como parcial porque el CSV termina el 09/11/2026.
+
+**Verificación.** Ruff pasó. Pytest con `-W error` superó 262 pruebas en Python 3.12.10 (21,21 s) y 3.13.14 (13,41 s). En Python 3.12 la cobertura combinada fue del 92,87 %, con 95,18 % de sentencias y 86,36 % de ramas. El benchmark offline obtuvo 20/20 con respuestas simuladas. El servidor de revisión aplicó el mock en cada rerun y bloqueó conexiones externas. En Chrome se comprobaron Resumen e IA a 1.440, 1.024, 768, 390 y 320 px, sin desbordamiento horizontal de la página. A 320 px se verificó con teclado el cambio de vista y la apertura del gestor de datos.
+
+**Autocrítica.** Las etiquetas directas y las listas alineadas reducen el trabajo para encontrar una cifra. La tabla y el desplegable SQL conservan la interacción nativa de Streamlit. Las tablas anchas siguen necesitando desplazamiento interno en móvil. Otro pase general de estilo aportaría poco frente a verificar lectores de pantalla, otros navegadores y dispositivos físicos.

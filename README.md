@@ -13,7 +13,7 @@ Web app for **descriptive analytics of digital advertising campaigns**. Load a c
 - Show a dashboard with aggregate KPIs and two Plotly charts. No real client data is included.
 - Execute restricted analytical SQL over a validated DataFrame using DuckDB in memory and SQLGlot for structural validation.
 - Ask a question in Spanish and inspect the resulting table and generated SQL. The dashboard works without an API key.
-- Move between the uploaded CSV and the synthetic demo. The analysis tab presents the latest matching result, complete with the question that was run.
+- Move between the uploaded CSV and the synthetic demo. The analysis view presents the latest matching result with the question that was run.
 
 ## Technologies
 
@@ -33,7 +33,7 @@ python -m pip install -e ".[dev]"
 python -m streamlit run app.py
 ```
 
-For Windows, if `python` resolves to an unexpected version, use `py -3.13 -m venv .venv` if installed. After launching, click **«Usar dataset sintético de demostración»**.
+For Windows, if `python` resolves to an unexpected version, use `py -3.13 -m venv .venv` if installed. After launching, click **«Explorar la demostración»** or upload a CSV through **«Gestionar datos»**.
 
 Tests (no LLM/API credentials needed):
 
@@ -119,8 +119,8 @@ Questions are limited to 500 characters. The request has a 2,048 output-token bu
 
 ## F3 results and dashboard
 
-- **Datos** shows the active source, row and dimension counts and date range. **Resumen** groups the existing 14 KPIs, shows the two investment charts and gives access to the validated source rows.
-- **Consultas con IA** puts the explanation and table first, then any chart and the generated SQL. The result is associated with the submitted question and a fingerprint of the active source. Changing the dataset clears it. Editing the question hides a result for another question. Results stay in the current Streamlit session across ordinary reruns.
+- Both views show the active source, date range and dataset counts. **Resumen** highlights spend, revenue, ROAS and CTR above the two investment charts and groups the remaining ten KPIs below. The validated source rows are available in **«Datos originales del CSV»**.
+- **Consultas con IA** pairs a multiline question composer with a report containing the explanation, table, any chart and the generated SQL. The result is associated with the submitted question and a fingerprint of the active source. Changing the dataset clears it. Editing the question hides a result for another question. Use the top navigation to return to the dashboard. [Workspace design and validation](docs/F4_5_DESIGN.md)
 - Metrics are formatted in Spanish when their SQL expression matches a supported definition, for example `5,71 %`, `4,01x` and `59.450,79 €`. Aliases stay visible. Unrecognized expressions use generic formatting. **Ver valores originales** shows the unrounded DuckDB values and ISO dates.
 - Brief deterministic explanations cover clearly identified rankings and single spend or revenue totals, with separate messages for empty results and out-of-scope questions. Other successful results receive a neutral message. Explanations use the returned rows and SQL structure and run locally.
 - Automatic Plotly charts show bars for a category and a numeric measure, or lines for a date and a numeric measure. Charts require at least two defined values and distinct dimension values. The bar chart is capped at 30 categories for readability. Ambiguous shapes and integers beyond exact browser precision stay in the table.
