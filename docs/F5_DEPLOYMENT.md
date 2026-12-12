@@ -1,6 +1,13 @@
-# F5A · Preparación del despliegue en Streamlit Community Cloud
+# Despliegue de CampaignLens AI en Streamlit Community Cloud
 
-El despliegue está pendiente. La configuración inicial es una demo pública con datos sintéticos, carga de CSV y los 14 KPI. Las consultas con IA quedan deshabilitadas hasta configurar un secreto del servidor en una instancia de acceso restringido.
+CampaignLens AI dispone de dos instancias desplegadas en Streamlit Community Cloud con Python 3.12 y `app.py` como punto de entrada. El registro de puesta en servicio incluye comprobaciones funcionales de ambas instancias.
+
+| Instancia | Rama en GitHub | Acceso y funciones |
+|---|---|---|
+| [Demo pública](https://campaignlens-ai.streamlit.app/) | `main` | Acceso público. Demo sintética, 14 KPI, gráficos y carga de CSV. Consultas con IA deshabilitadas. |
+| [Demo privada con IA](https://campaignlens-ai-evaluacion.streamlit.app/) | `deploy/evaluacion` | Acceso por invitación. Incluye el dashboard, la carga de CSV y consultas reales mediante OpenAI. |
+
+Las dos ramas apuntaban al mismo commit, `1756acf1561cb6bf69f940a0b308778d20f147ab`, al comprobar sus referencias remotas durante el cierre documental. La configuración de acceso y secretos se gestiona por instancia en Community Cloud.
 
 ## 1. Instalación de producción
 
@@ -18,13 +25,13 @@ python -I -c "import campaignlens.analysis, campaignlens.workspace, duckdb, open
 python -m streamlit run app.py --server.address=127.0.0.1
 ```
 
-## 2. Primer despliegue sin clave
+## 2. Reproducir el despliegue desde GitHub
 
-1. Cuando los cambios de F5A estén integrados en `main`, inicia sesión en [Streamlit Community Cloud](https://share.streamlit.io) y conecta GitHub con acceso a `JaviHdezOlba/campaignlens-ai`.
-2. Selecciona **Create app → Yup, I have an app**. Introduce `JaviHdezOlba/campaignlens-ai` en **Repository**, `main` en **Branch** y `app.py` en **Main file path**.
-3. En **App URL**, elige un subdominio disponible o deja que Streamlit lo asigne. Una vez operativo, copia la URL real. Para cambiar el subdominio usa **Settings → General → App URL**.
-4. En **Advanced settings**, selecciona **Python 3.12** y deja **Secrets** vacío. Pulsa **Save** y después **Deploy**. Community Cloud requiere eliminar y volver a desplegar la app para cambiar la versión de Python después de crearla.
-5. Espera al arranque y ejecuta las comprobaciones del apartado 5 antes de compartir el enlace. El repositorio público da lugar a una app pública por defecto. [Crear un despliegue](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy) · [Ajustes de la app](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/app-settings) · [Cambiar la versión de Python](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/upgrade-python)
+1. Inicia sesión en [Streamlit Community Cloud](https://share.streamlit.io) y conecta GitHub con acceso a `JaviHdezOlba/campaignlens-ai`.
+2. Selecciona **Create app → Yup, I have an app**. Introduce `JaviHdezOlba/campaignlens-ai` en **Repository**, `main` para la pública o `deploy/evaluacion` para la privada en **Branch**, y `app.py` en **Main file path**.
+3. En **App URL**, elige un subdominio disponible. La URL efectiva se consulta en **Settings → General → App URL**.
+4. En **Advanced settings**, selecciona **Python 3.12** y deja **Secrets** vacío durante el arranque inicial. Pulsa **Save** y después **Deploy**. Cambiar la versión de Python requiere recrear la instancia.
+5. Una app creada desde un repositorio público es pública por defecto. Para la instancia con IA, configura primero el acceso privado y verifica las invitaciones. Después aplica los controles de gasto y configura el secreto. Ejecuta las comprobaciones del apartado 5 antes de distribuir el enlace. [Crear un despliegue](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy) · [Ajustes de la app](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/app-settings) · [Cambiar la versión de Python](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/upgrade-python)
 
 ## 3. Acceso privado y secretos del servidor
 
@@ -36,11 +43,15 @@ Streamlit pasa las entradas de nivel raíz al entorno del servidor. La aplicaci�
 
 ## 4. Habilitar la IA con controles de gasto
 
+La instancia privada usa un proyecto exclusivo de OpenAI, con acceso al modelo `gpt-6.2-sol`. El registro de puesta en servicio recoge un límite de proyecto de **5 USD** y un límite estricto adicional de **3 USD** para su clave de API. También registra **dos solicitudes reales** desde la instancia privada. La aplicación de los límites puede demorarse, por lo que corresponde supervisar el uso real. [Controles de uso y gasto de OpenAI](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
+
 - Crea un proyecto de OpenAI dedicado a este despliegue y una clave exclusiva. Restringe los permisos de la clave a las operaciones necesarias para Responses cuando el panel permita esa granularidad. Limita el acceso a los modelos que vaya a usar la app y ajusta los límites de frecuencia del proyecto.
 - Configura alertas de consumo y activa **Enforce a hard limit** en el proyecto si está disponible. Si el panel permite un límite duro propio para la clave, configúralo también. Las alertas solo notifican y la aplicación de un tope puede demorarse. Si no puedes aplicar un tope y el coste no está autorizado, deja la IA deshabilitada. [Controles de uso y gasto de OpenAI](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
 - Revisa el consumo del proyecto tras las primeras consultas y durante la demostración. Cada envío explícito puede generar coste, incluido el único reintento elegible del SDK. Para deshabilitar la función, elimina `OPENAI_API_KEY` de **Secrets**, guarda y verifica que el botón queda deshabilitado. Revoca la clave si hay sospecha de exposición y vuelve a configurar los límites al rotarla.
 
 ## 5. Comprobaciones tras el despliegue
+
+La comprobación funcional comunicada para Community Cloud cubrió el dashboard y la carga de CSV en la instancia pública, con la IA deshabilitada, y las consultas reales en la privada. Las dos solicitudes observadas corresponden a esa verificación de despliegue. La [evaluación experimental F4](F4_RESULTS.md) se realizó por separado sobre un protocolo fijo de 20 preguntas. Durante el cierre documental, ambas URL devolvieron HTTP 200 tras las redirecciones de la plataforma. La comprobación de las vistas y consultas se ejecutó en una instancia local con proveedor simulado.
 
 | Área | Comprobación |
 |---|---|
@@ -64,7 +75,17 @@ En Community Cloud, el navegador sube el CSV al servidor remoto de Streamlit. El
 | Error de permiso, límite o timeout de OpenAI | Revisar el acceso al modelo, los permisos de Responses, el consumo y los límites del proyecto. Restablecer el servicio solo después de comprobar el coste autorizado. El dashboard se puede seguir usando sin la clave. |
 | App inactiva o con error de recursos | Si Cloud la suspendió por inactividad, abrir la URL y pulsar **Yes, get this app back up!**. Revisar los logs en **Manage app** ante errores. Si persisten, comprobar el estado de Streamlit y usar **Reboot** cuando proceda. |
 
-Community Cloud actualiza la app a partir de los cambios publicados en la rama configurada. Haz que cada actualización pase la CI antes de integrarla en `main` y repite las comprobaciones de arranque. Si cambia `pyproject.toml`, comprueba en el log que Community Cloud reinstaló las dependencias a partir de `requirements.txt`. Si no ocurrió, usa **Reboot** para forzar una compilación nueva. Ante una regresión, restaura la última versión comprobada desde GitHub y vuelve a validar el arranque. [Gestión y actualizaciones](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app) · [Reinicio y compilación](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/reboot-your-app) · [Diagnóstico de dependencias](https://docs.streamlit.io/knowledge-base/dependencies)
+Community Cloud actualiza cada app desde su rama configurada. Usa `main` como fuente de cambios comunes. Tras pasar la CI y comprobar la demo pública, compara `main` con `deploy/evaluacion` y promueve explícitamente la revisión aprobada a la rama de la instancia privada. Si `deploy/evaluacion` solo está retrasada, actualízala por avance rápido. Si las ramas divergen, revisa las diferencias antes de integrar y documenta cualquier excepción. Registra el commit de cada instancia y repite las comprobaciones de acceso, dashboard e IA según corresponda. Mantén las diferencias de acceso y secretos en Community Cloud.
+
+Para revisar qué commits y archivos difieren antes de actualizar la rama de la instancia privada, ejecuta desde el repositorio.
+
+```bash
+git fetch origin
+git log --left-right --oneline origin/deploy/evaluacion...origin/main
+git diff --stat origin/deploy/evaluacion origin/main
+```
+
+Si cambia `pyproject.toml`, comprueba en el log de cada instancia que Community Cloud reinstaló las dependencias desde `requirements.txt`. Usa **Reboot** para forzar una compilación nueva si hace falta. Ante una regresión, restaura la última revisión comprobada de la rama afectada y verifica el arranque. [Gestión y actualizaciones](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app) · [Reinicio y compilación](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/reboot-your-app) · [Diagnóstico de dependencias](https://docs.streamlit.io/knowledge-base/dependencies)
 
 ## 7. Validación de F5A
 

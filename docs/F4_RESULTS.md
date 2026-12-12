@@ -1,7 +1,5 @@
 # Resultados técnicos de F4 · CampaignLens AI
 
-**TFM · Máster en Desarrollo con IA E.3 · BIG school**
-
 La ejecución real del **11 de diciembre de 2026**, iniciada a las **18:49:04 UTC**, obtuvo **20/20 casos correctos** con `gpt-6.2-sol` en el nivel `default`. Alcanzó 20/20 de cobertura, con código de salida 0, cero errores y cero casos pendientes. La auditoría independiente del informe confirmó la concordancia con las referencias. [Metodología](F4_EVALUATION.md) · [Evidencia JSON](evidence/f4_live_2026-12-11.json)
 
 ## Identificación de la ejecución
