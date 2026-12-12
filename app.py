@@ -61,6 +61,7 @@ def dataset_controls() -> UploadedFile | None:
             "CSV de campañas (UTF-8, hasta 10 MB)", type=["csv"],
             key="campaign_csv", on_change=select_upload,
         )
+        show_note("El servidor de la app recibe y procesa el CSV. Utiliza datos sintéticos.")
         with st.container(horizontal=True, gap="xsmall"):
             st.button("Usar datos de demostración", key="use_demo", on_click=select_demo, wrap=True)
             if uploaded is not None and st.session_state.get("dataset_source") == "demo":
@@ -110,8 +111,9 @@ def show_queries(data: pd.DataFrame, dataset_id: tuple[str, bytes], source: str,
         with st.container(key="query_submit", horizontal=True, horizontal_alignment="distribute",
                           vertical_alignment="center", gap="small"):
             st.html(
-                '<p class="workspace-note query-privacy">OpenAI recibe tu pregunta.'
-                ' El CSV y los resultados se procesan localmente. Evita incluir datos sensibles.</p>',
+                '<p class="workspace-note query-privacy">El servidor de la app procesa el CSV.'
+                ' OpenAI recibe tu pregunta y las instrucciones de análisis, sin filas del CSV ni resultados.'
+                ' Evita incluir datos sensibles.</p>',
                 width="content",
             )
             submitted = st.button(
