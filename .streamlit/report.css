@@ -1,0 +1,107 @@
+/* The downloaded document uses system fonts and needs no external resources. */
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: #e8eef5;
+    color: #122541;
+    font: 15px/1.35 "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+main { max-width: 1030px; margin: 32px auto; padding: 2rem 3rem; background: white; border-radius: 22px; }
+header, header strong { display: flex; align-items: center; gap: .45rem; }
+header {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-bottom: 1.15rem;
+    border-bottom: 2px solid #12304a;
+}
+header strong { flex: none; white-space: nowrap; font-size: 1.25rem; letter-spacing: -.05em; }
+header i {
+    width: 1.45rem;
+    height: 1.45rem;
+    border: 3px double #00786f;
+    outline: 1px solid #6959bd;
+    border-radius: 40% 60%;
+    transform: rotate(20deg);
+}
+header strong span { color: #00786f; margin-left: -.18rem; }
+header > span, .origin, h2 {
+    font-size: .79rem;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: .095em;
+    color: #515192;
+}
+p, h1, h2, dd, dl { margin: 0; }
+section { margin: 1.55rem 0 1.25rem; }
+h1 { margin: .22rem 0; font-size: 2rem; line-height: 1.15; letter-spacing: -.035em; }
+.period { font-weight: 600; }
+.coverage, footer, small { color: #455972; }
+.coverage, .notice { margin-top: .35rem; }
+.notice { color: #814008; border-left: 3px solid #c6701c; padding-left: .55rem; }
+h2 { color: #075b59; }
+dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .7rem; margin: .45rem 0 1.45rem; }
+dl div {
+    border: 1px solid #c3d6e0;
+    border-top: 3px solid #0b817a;
+    border-radius: 8px;
+    background: #f1f8f8;
+    padding: .8rem 1rem;
+}
+dl div:nth-child(even) { border-top-color: #6758b1; background: #f6f5fd; }
+dt { font-size: .85rem; font-weight: 600; }
+dd { font-size: clamp(1.03rem,2.1vw,1.4rem); font-weight: 700; letter-spacing: -.025em; }
+small { display: block; font-size: .78rem; font-weight: 400; letter-spacing: normal; }
+.reading { margin: -.45rem 0 1.15rem; border-left: 3px solid #0b817a; padding-left: .75rem; font-weight: 600; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+caption { font-size: 1.15rem; text-align: left; font-weight: 700; padding-bottom: .45rem; }
+th, td { padding: .4rem .65rem; border-bottom: 1px solid #d6e0e8; text-align: right; }
+th:first-child { text-align: left; width: 32%; }
+.total th:first-child { width: 62%; }
+thead th { background: #112640; color: white; font-size: .86rem; }
+thead th, h1, h2 { white-space: pre-wrap; }
+tbody th { font-weight: 600; }
+tbody tr:nth-child(even) { background: #f7f9fc; }
+td:last-child { color: #075d59; font-weight: 700; }
+footer { margin-top: 1rem; font-size: .85rem; }
+@media screen and (max-width: 800px) {
+    main { padding: 1rem; margin: 0; border-radius: 0; }
+    h1 { font-size: 1.5rem; }
+    dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    dl div { padding: .55rem; }
+    th, td, thead th { font-size: .83rem; padding: .5rem .22rem; }
+    th small { font-size: .72rem; }
+}
+@media screen and (max-width: 560px) {
+    .pair, .pair :is(caption,thead,tbody,th,td) { display: block; }
+    .pair tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .pair th:first-child { grid-column: 1/-1; width: auto; }
+    .pair thead th:first-child { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .pair th, .pair td { text-align: left; }
+    .pair th small { display: inline; margin-left: .6rem; }
+    .pair td::before { display: block; color: #455972; font-size: .7rem; }
+    .pair td:nth-child(2)::before { content: "A"; }
+    .pair td:nth-child(3)::before { content: "B"; }
+    .pair td:nth-child(4)::before { content: "B − A"; }
+}
+@page { size: A4 portrait; margin: 13mm; }
+@media print {
+    body { font-size: 9pt; line-height: 1.18; background: white; }
+    main { margin: 0; padding: 0; max-width: none; }
+    header { padding-bottom: 3mm; }
+    header strong { font-size: 13pt; }
+    section { margin: 4mm 0 3mm; }
+    h1 { font-size: 17pt; }
+    .origin, header > span, h2, dt, footer { font-size: 8pt; }
+    dl { gap: 2mm; margin: 2mm 0 4mm; }
+    dl div { padding: 2mm; }
+    dd { font-size: 11pt; }
+    small { font-size: 7.5pt; }
+    caption { font-size: 11pt; padding-bottom: 1.5mm; }
+    thead th { font-size: 8pt; color: #122541; background: white; border-block: 1pt solid #122541; }
+    th, td { padding: 1.45mm 1mm; }
+    .reading { margin: 0 0 3mm; }
+    footer { margin-top: 3mm; }
+    dl, tr, footer { break-inside: avoid; }
+}

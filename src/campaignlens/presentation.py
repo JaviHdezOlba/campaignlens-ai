@@ -6,7 +6,7 @@ from calendar import monthrange
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from functools import partial
 from math import isfinite
 
@@ -16,6 +16,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from campaignlens.analysis import AnalysisResult
+from campaignlens.schema import COUNT_COLUMNS
 
 
 @dataclass(frozen=True)
@@ -97,10 +98,16 @@ def format_value(value: object, measure: Measure | None = None) -> str:
         return "Sí" if value else "No"
     if not is_numeric(value):
         return str(value)
-    if kind == "fraction":
-        value *= 100
-    precision = ",.2f" if kind in {"money", "fraction", "percent", "ratio"} else ","
-    number = format(value, precision).translate(str.maketrans(",.", ".,"))
+    if kind in {"money", "fraction", "percent", "ratio"}:
+        # Round the displayed decimal only. Source values stay available for inspection.
+        with localcontext(rounding=ROUND_HALF_UP):
+            decimal = Decimal(str(value))
+            if kind == "fraction":
+                decimal *= 100
+            number = format(decimal, ",.2f")
+    else:
+        number = format(value, ",")
+    number = number.translate(str.maketrans(",.", ".,"))
     if kind == "ratio":
         return f"{number}x"
     return f"{number} {measure.unit}" if measure and measure.unit else number
@@ -205,25 +212,35 @@ def present_result(result: AnalysisResult) -> ResultView:
     return ResultView(result, None, (None,) * len(result.columns))
 
 
-def partial_month_note(view: ResultView, dataset_end: date) -> str | None:
-    """Describe the CSV cutoff only if its partial month is the latest charted month."""
-    end_month = (dataset_end.year, dataset_end.month)
-    if dataset_end.day == monthrange(*end_month)[1]:
+def partial_month_note(view: ResultView, dataset_start: date, dataset_end: date) -> str | None:
+    """Describe only CSV boundaries that occur in the returned month column."""
+    columns = [i for i, measure in enumerate(view.measures) if measure and measure.kind == "month"]
+    if len(columns) != 1:
         return None
+    months = {
+        (month.year, month.month) for row in view.result.rows
+        if isinstance((month := row[columns[0]]), date)
+    }
+    start, end = (dataset_start.year, dataset_start.month), (dataset_end.year, dataset_end.month)
+    first = start in months and dataset_start.day != 1
+    last = end in months and dataset_end.day != monthrange(*end)[1]
+    if first and last and start == end:
+        return (
+            f"{dataset_start:%m/%Y} es un mes parcial. El CSV abarca del "
+            f"{format_value(dataset_start)} al {format_value(dataset_end)}."
+        )
+    notes = []
+    if first:
+        notes.append(f"{dataset_start:%m/%Y} es un mes parcial. El CSV empieza el {format_value(dataset_start)}.")
+    if last:
+        notes.append(f"{dataset_end:%m/%Y} es un mes parcial. El CSV llega hasta el {format_value(dataset_end)}.")
+    return " ".join(notes) or None
 
-    month_column = next((index for index, measure in enumerate(view.measures)
-                         if measure and measure.kind == "month"), None)
-    if month_column is None:
-        return None
 
-    latest_month = max(
-        ((month.year, month.month) for row in view.result.rows
-         if isinstance((month := row[month_column]), date)),
-        default=None,
-    )
-    if latest_month == end_month:
-        return f"{dataset_end:%m/%Y} es un mes parcial. El CSV llega hasta el {format_value(dataset_end)}."
-    return None
+def source_table(frame: pd.DataFrame) -> pd.DataFrame:
+    """Keep integral counts exact when the browser cannot safely represent them."""
+    large = {key: frame[key].astype(str) for key in COUNT_COLUMNS if frame[key].max() >= 2**53}
+    return frame.assign(**large) if large else frame
 
 
 def _original_value(value: object) -> str | None:

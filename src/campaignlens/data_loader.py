@@ -75,14 +75,19 @@ def _parse_count(token: str) -> int | None:
     return int(number)
 
 
-def _has_invalid_minus_sign(token: str) -> bool:
-    """Accept a leading minus only for an exact decimal zero."""
-    if not token.startswith("-"):
-        return False
+def _parse_amount(token: str) -> float | None:
+    """Keep representable subnormals and distinguish underflow from exact zero."""
+    if not token.isascii() or "_" in token:
+        return None
     try:
-        return not Decimal(token).is_zero()
-    except InvalidOperation:
-        return True
+        amount = float(token)
+        if not isfinite(amount) or amount < 0:
+            return None
+        if amount == 0:
+            return 0.0 if Decimal(token).is_zero() else None
+        return amount
+    except (ValueError, InvalidOperation):
+        return None
 
 
 def sum_amounts(amounts: pd.Series) -> float:
@@ -118,6 +123,9 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
         decoded = payload.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise DatasetValidationError("El archivo debe estar codificado en UTF-8.") from exc
+
+    if "\x00" in decoded:
+        raise DatasetValidationError("El CSV contiene un carácter nulo. Revisa la codificación y exporta en UTF-8.")
 
     try:
         reader = csv.reader(io.StringIO(decoded), delimiter=",", strict=True)
@@ -181,12 +189,11 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
 
     for col in AMOUNT_COLUMNS:
         tokens = frame[col].str.strip()
-        invalid_sign = tokens.map(_has_invalid_minus_sign)
-        values = pd.to_numeric(tokens, errors="coerce")
-        invalid = invalid_sign | values.isna() | ~np.isfinite(values) | (values < 0)
+        values = tokens.map(_parse_amount)
+        invalid = values.isna()
         if invalid.any():
             raise DatasetValidationError(
-                f"'{col}' debe ser un importe finito y no negativo. "
+                f"'{col}' debe ser un importe finito, no negativo y representable. "
                 f"Registros de datos incorrectos: {_problem_records(invalid)}."
             )
         amounts = values.astype("float64")
@@ -196,11 +203,15 @@ def load_campaign_csv(source: bytes | bytearray | io.BytesIO | str | Path) -> pd
     return frame
 
 
+def measurement_flags(frame: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Apply the same row-level rules to the full CSV and to filtered diagnostics."""
+    return frame["clicks"] > frame["impressions"], frame["conversions"] > frame["leads"]
+
+
 def get_data_quality_warnings(frame: pd.DataFrame) -> list[str]:
     """Detect suspicious but not necessarily invalid attribution relationships."""
     messages: list[str] = []
-    over_clicks = frame["clicks"] > frame["impressions"]
-    over_conversions = frame["conversions"] > frame["leads"]
+    over_clicks, over_conversions = measurement_flags(frame)
     if over_clicks.any():
         messages.append(
             f"Hay {int(over_clicks.sum())} filas con más clics que impresiones. "

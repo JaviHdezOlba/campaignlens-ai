@@ -1,5 +1,7 @@
 """Deterministic example queries over the canonical campaign dataset."""
 
+from sys import float_info
+
 DEMO_QUERIES = {
     "mayor_inversion": """
         SELECT campaign, SUM(spend) AS total_spend
@@ -28,11 +30,12 @@ DEMO_QUERIES = {
         GROUP BY DATE_TRUNC('month', date)
         ORDER BY month
     """,
-    "mayor_roas": """
+    "mayor_roas": f"""
         SELECT channel, SUM(revenue) / NULLIF(SUM(spend), 0) AS roas
         FROM campaigns
         GROUP BY channel
         HAVING SUM(spend) > 0
+           AND SUM(revenue) / NULLIF(SUM(spend), 0) <= {float_info.max}
         ORDER BY roas DESC, channel
         LIMIT 1
     """,
