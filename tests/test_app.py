@@ -27,6 +27,16 @@ def _load_demo(app):
     assert not app.exception
 
 
+def test_campaign_terms_and_upload_unit_match_the_csv(app):
+    app.run()
+    assert any("Inversión, impresiones y conversiones" in item.value for item in app.get("html"))
+    uploader = next(widget for widget in app.get("file_uploader") if widget.key == "campaign_csv")
+    assert "10 MiB" in uploader.label
+    app.button(key="start_demo").click().run()
+    assert "Impresiones, clics y costes" in [item.value for item in app.subheader]
+    llm_client.OpenAI.assert_not_called()
+
+
 def test_dashboard_runs_without_openai_key(app):
     _load_demo(app)
     priority = next(element.value for element in app.get("html") if 'class="priority-layout"' in element.value)

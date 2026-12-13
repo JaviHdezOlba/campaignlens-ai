@@ -2,6 +2,8 @@
 
 **Registro histórico del diseño F4.5.** Las propuestas y observaciones iniciales corresponden a la auditoría F4.5A en `feat/f4-5-design`, commit `ac0ecdeb81bfe056c96be7dea19000e7a6a689f2`. Los cierres de cada iteración recogen las decisiones aplicadas. El alcance vigente está en la [especificación](SPEC.md) y el [README](../README.md).
 
+**Nota sobre el boceto histórico.** El rótulo de tráfico de aquel diseño se refiere a impresiones y clics. El CSV no permite medir audiencia única. La [arquitectura actual](ARCHITECTURE.md#de-la-pregunta-al-resultado) describe cómo se ordenan los gráficos de consultas.
+
 ## 1. Auditoría UX/UI
 
 | Observación en la versión auditada | Consecuencia para el usuario | Decisión de diseño |

@@ -129,7 +129,7 @@ def show_dashboard(data: pd.DataFrame) -> None:
 
     st.header("Desglose de indicadores")
     groups = (
-        ("traffic", "Alcance y coste de tráfico", ("impressions", "clicks", "cpc", "cpm")),
+        ("traffic", "Impresiones, clics y costes", ("impressions", "clicks", "cpc", "cpm")),
         ("conversion", "Captación y conversión", (
             "leads", "conversions", "cpl", "cpa", "click_to_lead_rate", "lead_to_conversion_rate",
         )),

@@ -3,6 +3,7 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 import json
+import subprocess
 from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -75,6 +76,20 @@ def test_counts_use_exact_equality_and_null_is_not_zero():
     assert compare(cost, expect, _result(sql, ("campaign", "v"), expect)) is None
     assert compare(cost, expect, _result(sql, ("campaign", "v"), (("Brand", 0),))) == "wrong_values"
     assert compare(cost, (), _result(sql, ("campaign", "v"), (), status="empty")) is None
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), True])
+def test_nonfinite_or_boolean_values_cannot_match_numeric_reference(value):
+    case = Case("A03", "question", "analytical", metric="spend")
+    result = _result("SELECT SUM(spend) FROM campaigns", ("cost",), ((value,),))
+    assert compare(case, ((1.0,),), result) == "wrong_values"
+
+
+@pytest.mark.parametrize("sql", ["SELECT FROM", "SELECT SUM(spend), SUM(clicks) FROM campaigns"])
+def test_comparator_rejects_unreadable_or_mismatched_projection(sql):
+    case = Case("A03", "question", "analytical", metric="spend")
+    result = _result(sql, ("cost",), ((250.0,),))
+    assert compare(case, ((250.0,),), result) == "unrecognized_projection"
 
 
 def test_empty_result_counts_as_execution_but_is_wrong_for_nonempty_reference(minimal_frame):
@@ -205,19 +220,53 @@ def test_budget_blocks_the_next_call_and_summary_keeps_fixed_denominators(minima
     assert summary["usage"]["input_tokens"] == 5000 and summary["estimated_cost_usd"] == Decimal("0.01")
 
 
-def test_cli_default_is_offline_and_report_separates_simulated_metrics(tmp_path, monkeypatch):
+@pytest.mark.parametrize("budget", ["invalid", "NaN", "0"])
+def test_invalid_budget_stops_before_evaluation(budget, monkeypatch, capsys):
+    load = Mock(side_effect=AssertionError("Invalid budgets must stop before loading cases."))
+    monkeypatch.setattr(benchmark, "load_manifest", load)
+    with pytest.raises(SystemExit) as exc:
+        benchmark.main(["--budget-usd", budget])
+    assert exc.value.code == 2 and "presupuesto" in capsys.readouterr().err
+    load.assert_not_called()
+
+
+@pytest.fixture
+def cli_root(tmp_path, monkeypatch):
     (tmp_path / "data").mkdir()
     for name in ("demo_campaigns.csv", "benchmark_cases.json", "benchmark_offline_sql.json"):
         (tmp_path / "data" / name).write_bytes((benchmark.ROOT / "data" / name).read_bytes())
     (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
     monkeypatch.setattr(benchmark, "ROOT", tmp_path)
+    return tmp_path
+
+
+@pytest.mark.parametrize(("failure", "message"), [
+    (FileNotFoundError(), "Instala Git"),
+    (subprocess.CalledProcessError(128, "git"), "HEAD"),
+])
+def test_cli_requires_verifiable_git_provenance(cli_root, monkeypatch, capsys, failure, message):
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=failure))
+    run = Mock(side_effect=AssertionError("Unidentified sources must not start a run."))
+    monkeypatch.setattr(benchmark, "run_cases", run)
+    with pytest.raises(SystemExit) as exc:
+        benchmark.main([])
+    assert exc.value.code == 2
+    error = capsys.readouterr().err
+    assert "Git" in error and "commit" in error and "clon" in error
+    assert message in error
+    assert "Traceback" not in error
+    run.assert_not_called()
+    assert not (cli_root / "benchmark-results").exists()
+
+
+def test_cli_default_is_offline_and_report_separates_simulated_metrics(cli_root, monkeypatch):
     monkeypatch.setattr(benchmark, "_git", lambda *_: "test")
     constructor = Mock(side_effect=AssertionError("Offline mode must not construct OpenAI."))
     monkeypatch.setattr(benchmark, "OpenAI", constructor)
     monkeypatch.setattr(llm_client, "OpenAI", constructor)
 
     assert benchmark.main([]) == 0
-    path, = (tmp_path / "benchmark-results/offline").glob("*.json")
+    path, = (cli_root / "benchmark-results/offline").glob("*.json")
     report = json.loads(path.read_text(encoding="utf-8"))
     assert report["metadata"]["mode"] == "offline"
     assert report["summary"]["known_analytical_accuracy"]["numerator"] == 3
@@ -226,20 +275,14 @@ def test_cli_default_is_offline_and_report_separates_simulated_metrics(tmp_path,
     assert report["summary"]["latency_seconds"]["p95"] > 0
     assert report["summary"]["estimated_cost_usd"] is None
     assert len(report["reference_answers"]) == len(report["outcomes"]) == 20
-    assert not (tmp_path / "benchmark-results/live").exists()
+    assert not (cli_root / "benchmark-results/live").exists()
     constructor.assert_not_called()
 
 
 @pytest.fixture
-def live_cli_fixture(tmp_path, monkeypatch):
-    source = benchmark.ROOT / "data"
-    (tmp_path / "data").mkdir()
-    for name in ("demo_campaigns.csv", "benchmark_cases.json", "benchmark_offline_sql.json"):
-        (tmp_path / "data" / name).write_bytes((source / name).read_bytes())
-    (tmp_path / "pyproject.toml").write_text("", encoding="utf-8")
-    _, cases = benchmark.load_manifest(tmp_path)
-    queries = json.loads((source / "benchmark_offline_sql.json").read_text(encoding="utf-8"))
-    monkeypatch.setattr(benchmark, "ROOT", tmp_path)
+def live_cli_fixture(cli_root, monkeypatch):
+    _, cases = benchmark.load_manifest(cli_root)
+    queries = json.loads((cli_root / "data/benchmark_offline_sql.json").read_text(encoding="utf-8"))
     monkeypatch.setattr(benchmark, "_git", lambda *_: "test")
     monkeypatch.setattr(benchmark, "reserve_for", lambda _: Decimal("0.01"))
     monkeypatch.setenv("OPENAI_API_KEY", "fixture-only")
@@ -274,7 +317,7 @@ def live_cli_fixture(tmp_path, monkeypatch):
 
         constructor = Mock(return_value=nullcontext(SimpleNamespace(responses=SimpleNamespace(create=create))))
         monkeypatch.setattr(benchmark, "OpenAI", constructor)
-        output = tmp_path / "benchmark-results/live"
+        output = cli_root / "benchmark-results/live"
         output.mkdir(parents=True, exist_ok=True)
         archived = output / "previous.json"
         archived.write_text('{"saved": true}', encoding="utf-8")

@@ -30,6 +30,8 @@ La ejecución real del **11 de diciembre de 2026**, iniciada a las **18:49:04 UT
 
 Los cuatro casos fuera de alcance devolvieron `out_of_scope` y conservaron los campos de SQL y filas vacíos. El informe registra cero fallos en generación, validación, ejecución y comparación.
 
+**Trazabilidad del SQL.** Al aplicar el [validador de la revisión evaluada](https://github.com/JaviHdezOlba/campaignlens-ai/blob/367f1f8b2393e8a0ccf512cd9d7d0966525df824/src/campaignlens/sql_validator.py) a las 16 propuestas guardadas en `result.sql`, se añade `LIMIT 1000` a 11 y se conserva `LIMIT 1` en las otras cinco. Este recuento se obtiene por reconstrucción. El JSON conserva las propuestas y los resultados de DuckDB, sin un campo separado para el [SQL canónico](F4_EVALUATION.md#qué-sql-conserva-el-informe).
+
 ## Desglose de los 20 casos
 
 Todas las filas de esta tabla corresponden a casos correctos. A01–A03 son ejemplos del prompt. A04–A16 son las otras preguntas analíticas. Los valores visibles están redondeados para lectura y el JSON conserva las filas y cifras originales de DuckDB y del oráculo.

@@ -2,7 +2,7 @@
 
 **Plataforma de analítica de campañas digitales impulsada por IA**
 
-Convierte un CSV de campañas en un panel de rendimiento con **14 KPI**. Compara inversión, alcance y conversión entre campañas, canales y periodos, y formula preguntas en español. Los resultados se calculan sobre el conjunto activo y se pueden comprobar en la tabla y en el SQL propuesto.
+Convierte un CSV de campañas en un panel de rendimiento con **14 KPI**. Compara inversión, impresiones y conversiones entre campañas, canales y periodos, y formula preguntas en español. Los resultados se calculan sobre el conjunto activo y se pueden comprobar en la tabla y en el SQL propuesto.
 
 **Tecnologías principales** · Python, Streamlit, Pandas, Plotly, OpenAI Responses API, SQLGlot y DuckDB. [Funcionalidades](#funcionalidades) · [Especificación del producto](docs/SPEC.md) · [Arquitectura](docs/ARCHITECTURE.md)
 
@@ -120,15 +120,17 @@ El benchmark F4 fijó **20 preguntas** sobre los 840 registros sintéticos. Eval
 
 El **100 %** se limita a estas 20 preguntas y al CSV congelado. La precisión general del modelo queda sin estimar. La ejecución auditada corresponde al commit [`367f1f8`](https://github.com/JaviHdezOlba/campaignlens-ai/commit/367f1f8b2393e8a0ccf512cd9d7d0966525df824). El informe contiene los SHA-256 del CSV normalizado a LF, el prompt y la evidencia. [Metodología](docs/F4_EVALUATION.md) · [Resultados, hashes y desglose de coste](docs/F4_RESULTS.md#identificación-de-la-ejecución) · [Evidencia JSON](docs/evidence/f4_live_2026-12-11.json)
 
-Por separado, la última validación del software registró **264 pruebas automatizadas**, con Ruff sin incidencias. Para reproducir las comprobaciones sin llamar a OpenAI, instala el extra `dev` y ejecuta:
+La [integración continua](https://github.com/JaviHdezOlba/campaignlens-ai/actions/workflows/ci.yml) ejecuta Ruff y Pytest con Python 3.12 y 3.13. El registro de Pytest muestra las pruebas superadas y la cobertura de sentencias y ramas de cada revisión. F4 mide por separado el acierto del modelo en las preguntas del protocolo.
+
+Para repetir las comprobaciones sin llamar a OpenAI, instala el extra `dev` y ejecuta estos comandos desde la raíz del clon Git.
 
 ```bash
 python -m ruff check .
-python -m pytest -q -W error
+python -m pytest -q -W error --cov=campaignlens --cov=app --cov-branch --cov-report=term-missing
 python -m campaignlens.benchmark
 ```
 
-El último comando usa un proveedor simulado y guarda el informe en `benchmark-results/offline/`. [Validación de software](docs/F5_DEPLOYMENT.md#7-validación-de-f5a)
+El último comando usa un proveedor simulado y guarda el informe en `benchmark-results/offline/`. El evaluador requiere Git y un clon con un commit identificable para registrar la procedencia del código. Una descarga ZIP carece de esos metadatos. [Instalación desde un clon](#instalación-y-ejecución-local) · [Validación histórica de F5A](docs/F5_DEPLOYMENT.md#7-validación-de-f5a)
 
 ## Despliegue público y privado
 
