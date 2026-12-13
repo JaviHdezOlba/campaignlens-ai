@@ -9,6 +9,7 @@ Convierte un CSV de campañas en un panel de rendimiento con **14 KPI**. Revisa 
 | Recurso | Acceso |
 |---|---|
 | Demo pública · rama `main` | Compara campañas y periodos, revisa el CSV, descarga informes y ejecuta cinco consultas preparadas. La consulta libre con IA está deshabilitada. [Abrir demo pública](https://campaignlens-ai.streamlit.app/) |
+| Presentación del producto | Cómo preparar un informe para un cliente, comprobar el gasto por campaña y detectar cuándo faltan datos para comparar dos semanas. [Descargar en PowerPoint (PPTX)](https://github.com/JaviHdezOlba/campaignlens-ai/raw/refs/heads/main/docs/campaignlens-ai.pptx) |
 | Demo privada con IA · rama `deploy/evaluacion` | Acceso por invitación en Streamlit Community Cloud. La consulta libre requiere invitación y una clave configurada en el servidor. [Abrir demo privada](https://campaignlens-ai-evaluacion.streamlit.app/) |
 | Código fuente | [Repositorio público en GitHub](https://github.com/JaviHdezOlba/campaignlens-ai) |
 
@@ -199,7 +200,7 @@ app.py                    Interfaz Streamlit y coordinación de la sesión
 src/campaignlens/         Carga, KPI, comparaciones, informes, calidad, consultas y validación SQL
 data/                     CSV sintético y casos congelados del benchmark
 tests/                    Pruebas automatizadas
-docs/                     Arquitectura, calidad, diseño, despliegue y evidencia F4
+docs/                     Presentación del producto, arquitectura, calidad, diseño, despliegue y evidencia F4
 requirements.txt          Instalación de producción
 pyproject.toml            Paquete, dependencias y configuración de herramientas
 scripts_generate_demo.py  Generador de la demo
