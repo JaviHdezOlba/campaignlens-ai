@@ -4,10 +4,10 @@ CampaignLens AI dispone de dos instancias desplegadas en Streamlit Community Clo
 
 | Instancia | Rama en GitHub | Acceso y funciones |
 |---|---|---|
-| [Demo pública](https://campaignlens-ai.streamlit.app/) | `main` | Acceso público. Demo sintética, 14 KPI, gráficos y carga de CSV. Consultas con IA deshabilitadas. |
+| [Demo pública](https://campaignlens-ai.streamlit.app/) | `main` | Demo sintética, CSV, 14 KPI, comparaciones, informes, calidad y cinco consultas preparadas. Consulta libre con IA deshabilitada. |
 | [Demo privada con IA](https://campaignlens-ai-evaluacion.streamlit.app/) | `deploy/evaluacion` | Acceso por invitación. Incluye el dashboard, la carga de CSV y consultas reales mediante OpenAI. |
 
-Las dos ramas apuntaban al mismo commit, `1756acf1561cb6bf69f940a0b308778d20f147ab`, al comprobar sus referencias remotas durante el cierre documental. La configuración de acceso y secretos se gestiona por instancia en Community Cloud.
+Cada rama se actualiza por separado. Comprueba qué revisión utiliza cada instancia antes de comparar sus funciones. La configuración de acceso y secretos se gestiona por instancia en Community Cloud.
 
 ## 1. Instalación de producción
 
@@ -47,7 +47,7 @@ La instancia privada usa un proyecto exclusivo de OpenAI, con acceso al modelo `
 
 - Crea un proyecto de OpenAI dedicado a este despliegue y una clave exclusiva. Restringe los permisos de la clave a las operaciones necesarias para Responses cuando el panel permita esa granularidad. Limita el acceso a los modelos que vaya a usar la app y ajusta los límites de frecuencia del proyecto.
 - Configura alertas de consumo y activa **Enforce a hard limit** en el proyecto si está disponible. Si el panel permite un límite duro propio para la clave, configúralo también. Las alertas solo notifican y la aplicación de un tope puede demorarse. Si no puedes aplicar un tope y el coste no está autorizado, deja la IA deshabilitada. [Controles de uso y gasto de OpenAI](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform)
-- Revisa el consumo del proyecto tras las primeras consultas y durante la demostración. Cada envío explícito puede generar coste, incluido el único reintento elegible del SDK. Para deshabilitar la función, elimina `OPENAI_API_KEY` de **Secrets**, guarda y verifica que el botón queda deshabilitado. Revoca la clave si hay sospecha de exposición y vuelve a configurar los límites al rotarla.
+- Revisa el consumo del proyecto tras las primeras consultas y durante la demostración. Cada envío explícito puede generar coste, incluido el único reintento elegible del SDK. Para deshabilitar la función, elimina `OPENAI_API_KEY` de **Secrets**, guarda y verifica que **Ejecutar consulta** queda deshabilitado. Las consultas preparadas funcionan sin clave. Revoca la clave si hay sospecha de exposición y vuelve a configurar los límites al rotarla.
 
 ## 5. Comprobaciones tras el despliegue
 
@@ -57,7 +57,9 @@ La comprobación funcional comunicada para Community Cloud cubrió el dashboard 
 |---|---|
 | Dashboard | Abrir **Explorar la demostración**. Confirmar 840 registros, 14 KPI y los dos gráficos. La inversión total de la demo es 194.493,48 €. |
 | Carga | Abrir **Gestionar datos**, subir un CSV sintético válido y comprobar que la fuente y los KPI cambian. Subir un CSV con una columna obligatoria ausente y confirmar que se muestra un error. El límite de carga es 10 MiB. |
-| Demo sin clave | Entrar en **Consultas con IA**. Comprobar el aviso y el campo y botón deshabilitados. Volver a **Resumen** y comprobar que continúa disponible. |
+| Comparación e informe | En la demo, elegir **Comparar → Periodos → Todo el CSV**. Con 30 días, comprobar 398 y 492 conversiones y descargar el informe. Con 7 días, comprobar que se omiten las diferencias por falta de cobertura equivalente. |
+| Calidad | En **Gestionar datos**, elegir **Probar ejemplo con avisos** y comprobar en **Calidad** que los registros 3 y 4 figuran entre los avisos. Volver a la demo. |
+| Demo sin clave | Entrar en **Consultas**, elegir **Mayor inversión por campaña** y pulsar **Ver resultado**. Confirmar `Brand - Search`, 59.450,79 € y el SQL predefinido. Verificar el aviso de IA y que el campo de texto libre y **Ejecutar consulta** están deshabilitados. |
 | IA privada | Tras autorizar el coste, iniciar sesión como invitado y ejecutar «¿Qué campaña tiene mayor inversión?» con la demo. Verificar `Brand - Search`, `59.450,79 €` y el SQL en su desplegable. Comprobar que una cuenta sin acceso queda fuera. |
 | Privacidad | Comprobar que los avisos indican que el CSV se procesa en el servidor. Usar datos sintéticos y evitar información sensible en las preguntas. Revisar que la interfaz y los logs de prueba no contienen credenciales ni datos cargados. |
 | Disponibilidad | Abrir la URL real desde otra sesión, revisar el estado y los logs en el workspace. Volver a comprobar el arranque tras una actualización o un reinicio. |
@@ -70,7 +72,7 @@ En Community Cloud, el navegador sube el CSV al servidor remoto de Streamlit. El
 |---|---|
 | `ModuleNotFoundError: campaignlens` | En **Manage app**, comprobar en el log de compilación que la instalación empezó desde la raíz, leyó `requirements.txt` e instaló `campaignlens-ai`. Verificar que `pyproject.toml` y `src/` están en `main`. |
 | Error del instalador o de una rueda binaria | Confirmar Python 3.12 y revisar el primer error de instalación. Reproducir `python -m pip install -r requirements.txt` en un entorno limpio. Revisar el soporte de la versión para Linux y la versión ABI de Python antes de cambiar restricciones. |
-| No aparecen el CSV de demo o los estilos | Confirmar `app.py` como punto de entrada y que `data/demo_campaigns.csv` y `.streamlit/workspace.css` están en `main`. |
+| No aparecen el CSV de demo o los estilos | Confirmar `app.py` como punto de entrada y que `data/demo_campaigns.csv`, `docs/examples/quality-review.csv`, `.streamlit/workspace.css` y `.streamlit/report.css` están en la rama desplegada. |
 | IA deshabilitada tras configurar un secreto | Comprobar que `OPENAI_API_KEY` es una entrada de nivel raíz, que la configuración se guardó y que el proceso la recargó. Haz estas comprobaciones sin mostrar la clave. |
 | Error de permiso, límite o timeout de OpenAI | Revisar el acceso al modelo, los permisos de Responses, el consumo y los límites del proyecto. Restablecer el servicio solo después de comprobar el coste autorizado. El dashboard se puede seguir usando sin la clave. |
 | App inactiva o con error de recursos | Si Cloud la suspendió por inactividad, abrir la URL y pulsar **Yes, get this app back up!**. Revisar los logs en **Manage app** ante errores. Si persisten, comprobar el estado de Streamlit y usar **Reboot** cuando proceda. |
