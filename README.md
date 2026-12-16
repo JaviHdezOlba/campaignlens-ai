@@ -10,6 +10,7 @@ Convierte un CSV de campañas en un panel de rendimiento con **14 KPI**. Revisa 
 |---|---|
 | Demo pública · rama `main` | Compara campañas y periodos, revisa el CSV, descarga informes y ejecuta cinco consultas preparadas. La consulta libre con IA está deshabilitada. [Abrir demo pública](https://campaignlens-ai.streamlit.app/) |
 | Demo privada con IA · rama `deploy/evaluacion` | Acceso por invitación en Streamlit Community Cloud. La consulta libre requiere invitación y una clave configurada en el servidor. [Abrir demo privada](https://campaignlens-ai-evaluacion.streamlit.app/) |
+| Presentación del producto | [Ver la presentación en Google Drive](https://docs.google.com/presentation/d/1Iyg63ufXyezJ-5AZeHfW7c8nBh9pFQ9j/edit?slide=id.p1#slide=id.p1) · Caso de uso, arquitectura, validación de consultas y pruebas. |
 | Código fuente | [Repositorio público en GitHub](https://github.com/JaviHdezOlba/campaignlens-ai) |
 
 La aplicación no tiene cuentas propias. Si la demo pública está en reposo, pulsa **Yes, get this app back up!** y espera a que cargue. La guía y las capturas corresponden al código de esta rama. La instancia privada se actualiza por separado y puede mostrar una versión anterior.
