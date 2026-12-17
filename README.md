@@ -1,19 +1,10 @@
 # CampaignLens AI
 
-**Plataforma de analítica de campañas digitales impulsada por IA**
+**[Abrir la demo pública](https://campaignlens-ai.streamlit.app/)** · [Ver la presentación](https://docs.google.com/presentation/d/1Iyg63ufXyezJ-5AZeHfW7c8nBh9pFQ9j/edit?slide=id.p1#slide=id.p1) · [Instalar en local](#instalación-y-ejecución-local) · [Arquitectura](docs/ARCHITECTURE.md) · [Pruebas](#evaluación-reproducible)
 
-Convierte un CSV de campañas en un panel de rendimiento con **14 KPI**. Revisa la cobertura del archivo, compara grupos o periodos y descarga un informe ejecutivo. Explora cinco consultas preparadas sin clave o formula preguntas en español en una instancia con IA. Cada consulta permite revisar el resultado y el SQL de partida.
+**¿Ha subido el coste por conversión o faltan días en el archivo?** Antes de ajustar el presupuesto, una agencia necesita saber si puede comparar dos semanas de actividad. CampaignLens AI convierte un CSV de campañas en un panel con 14 indicadores y un informe que conserva las cifras, las fórmulas y los avisos de cobertura.
 
-**Tecnologías principales** · Python, Streamlit, Pandas, Plotly, OpenAI Responses API, SQLGlot y DuckDB. [Funcionalidades](#funcionalidades) · [Especificación del producto](docs/SPEC.md) · [Arquitectura](docs/ARCHITECTURE.md)
-
-| Recurso | Acceso |
-|---|---|
-| Demo pública · rama `main` | Compara campañas y periodos, revisa el CSV, descarga informes y ejecuta cinco consultas preparadas. La consulta libre con IA está deshabilitada. [Abrir demo pública](https://campaignlens-ai.streamlit.app/) |
-| Demo privada con IA · rama `deploy/evaluacion` | Acceso por invitación en Streamlit Community Cloud. La consulta libre requiere invitación y una clave configurada en el servidor. [Abrir demo privada](https://campaignlens-ai-evaluacion.streamlit.app/) |
-| Presentación del producto | [Ver la presentación en Google Drive](https://docs.google.com/presentation/d/1Iyg63ufXyezJ-5AZeHfW7c8nBh9pFQ9j/edit?slide=id.p1#slide=id.p1) · Caso de uso, arquitectura, validación de consultas y pruebas. |
-| Código fuente | [Repositorio público en GitHub](https://github.com/JaviHdezOlba/campaignlens-ai) |
-
-La aplicación no tiene cuentas propias. Si la demo pública está en reposo, pulsa **Yes, get this app back up!** y espera a que cargue. La guía y las capturas corresponden al código de esta rama. La instancia privada se actualiza por separado y puede mostrar una versión anterior.
+La demo pública funciona **sin cuenta ni clave de API**. Puedes comparar campañas, detectar filas repetidas y ejecutar cinco consultas preparadas. La [consulta libre en español](#consultas-en-lenguaje-natural) requiere una instancia con IA habilitada. Si Streamlit está en reposo, pulsa **Yes, get this app back up!** y espera a que cargue.
 
 ## La aplicación en uso
 
@@ -23,17 +14,22 @@ La aplicación no tiene cuentas propias. Si la demo pública está en reposo, pu
 
 ### Prueba la demo pública sin clave de API
 
-1. Abre la [demo pública](https://campaignlens-ai.streamlit.app/) y pulsa **Explorar la demostración** en la [pantalla inicial](docs/assets/campaign-start.jpg). En **Resumen** puedes alternar entre inversión diaria y mensual.
-2. En **Comparar**, elige **Canales** y deja **Search** y **Social**. En todo el periodo comparten 105 fechas. Al elegir **Últimos 7 días** comparten tres. Las fechas sin registros quedan fuera del cálculo.
-3. Selecciona **Periodos** y deja **Todo el CSV** y **30 días**. Pulsa **Descargar informe**. El periodo más reciente tiene 94 conversiones más que el anterior. Cambia a **7 días** para ver qué ocurre cuando la cobertura difiere.
-4. En **Consultas**, busca **Consultas preparadas**, elige **Mayor inversión por campaña** y pulsa **Ver resultado**. La demo devuelve **Brand - Search** con **59.450,79 €**. Abre **SQL predefinido** para ver la consulta. [Ver el resultado y el SQL](docs/assets/guided-query.jpg)
-5. En **Calidad**, abre **Gestionar datos** y pulsa **Probar ejemplo con avisos**. Selecciona **Canal** y **Social**. Hay registros de Social en tres días, de Search en otros tres y un día sin registros. La tabla señala las filas 3 y 4. [Ver el ejemplo resuelto](docs/assets/quality-review.jpg)
+Abre la [demo](https://campaignlens-ai.streamlit.app/) y pulsa **Explorar la demostración** en la [pantalla inicial](docs/assets/campaign-start.jpg). Puedes seguir este caso con los datos sintéticos incluidos.
+
+1. **Revisa el archivo.** En **Resumen** verás 840 registros repartidos en 105 fechas. Para probar los avisos, entra en **Calidad → Gestionar datos → Probar ejemplo con avisos**. Filtra por **Canal → Social**. Los registros 3 y 4 coinciden en los nueve campos. [Ver las filas señaladas](docs/assets/quality-review.jpg)
+2. **Recupera la demo inicial** con **Gestionar datos → Usar datos de demostración**. En **Consultas**, elige **Mayor inversión por campaña** y pulsa **Ver resultado**. La campaña **Brand - Search** acumula **59.450,79 €** en todo el archivo. Abre **SQL predefinido** para comprobar el cálculo. [Ver el resultado y el SQL](docs/assets/guided-query.jpg)
+3. **Compara dos periodos.** En **Comparar → Periodos**, selecciona **Todo el CSV** y **30 días**. Las dos ventanas tienen registros en las mismas diez posiciones. La más reciente suma 492 conversiones frente a 398 en la anterior, una diferencia de **94 conversiones**.
+4. **Cambia a 7 días** y pulsa **Descargar informe**. El coste observado pasa de **35,83 €** a **40,18 €** por conversión. La primera semana solo tiene datos del miércoles y el sábado. La segunda, del martes, el viernes y el lunes. El informe conserva ambos costes y deja un guion en la diferencia.
+
+**¿Qué le dirías al cliente?** El coste observado es mayor, pero los días registrados son distintos. Antes de reducir el presupuesto, conviene comprobar si faltan filas en la exportación y repetir el análisis con las dos semanas completas.
+
+También puedes comparar **Search** y **Social** en **Comparar → Canales**. Ambos canales comparten 105 fechas en todo el archivo y tres en los últimos siete días.
 
 ![Comparación de Search y Social sobre 105 fechas comunes con la diferencia de cada métrica](docs/assets/campaign-comparison.jpg)
 
 ## Funcionalidades
 
-Los datos de campaña suelen llegar como filas por fecha, canal y campaña. CampaignLens AI reúne las métricas en una vista común y permite formular preguntas como «¿Qué canal tiene mejor CTR?» o «¿Cuánto se invirtió en enero de 2026?». El usuario puede contrastar la respuesta con el cálculo y los datos del conjunto activo.
+La [especificación del producto](docs/SPEC.md) detalla las reglas de cálculo, los límites del CSV y los criterios de aceptación de cada vista.
 
 - **Explorar y validar datos.** Usa la demo sintética reproducible o carga un CSV de hasta 10 MiB. La vista identifica el origen, el periodo y el número de registros, campañas y canales.
 - **Leer el rendimiento.** Consulta 14 KPI, la inversión diaria o mensual y el reparto por canal. Si hay más de diez canales, el gráfico destaca los diez con mayor inversión y **Ver todos los canales** conserva el desglose completo. La vista mensual marca los meses cortados por las fechas del CSV.
@@ -66,7 +62,7 @@ cd campaignlens-ai
 python -m venv .venv
 ```
 
-Activa el entorno con `.venv\Scripts\Activate.ps1` en Windows PowerShell o con `source .venv/bin/activate` en macOS/Linux. En Windows, `py -3.12 -m venv .venv` selecciona la versión explícitamente.
+Activa el entorno con `.\.venv\Scripts\Activate.ps1` en Windows PowerShell o con `source .venv/bin/activate` en macOS/Linux. En Windows, `py -3.12 -m venv .venv` selecciona la versión explícitamente.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -75,6 +71,19 @@ python -m streamlit run app.py
 ```
 
 Abre la dirección que muestra Streamlit y pulsa **Explorar la demostración** o **Gestionar datos**. Sin `OPENAI_API_KEY` están disponibles el resumen, el comparador, la revisión de calidad y las consultas preparadas.
+
+<details>
+<summary>Windows · Si PowerShell bloquea la activación del entorno</summary>
+
+Después de crear `.venv`, usa directamente su intérprete desde la raíz del proyecto. Así puedes mantener la política de ejecución del equipo.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+</details>
 
 `requirements.txt` instala el paquete editable y las dependencias de producción declaradas en [`pyproject.toml`](pyproject.toml). Usa un entorno nuevo para evitar mezclar instalaciones de NumPy y PyArrow. Con Python 3.12 se han probado conjuntamente NumPy 2.0.0, Pandas 2.2.2 y Plotly 5.23.0. Para desarrollo, instala `python -m pip install -e ".[dev]"`. [Variables de configuración](.env.example) · [Guía de despliegue y secretos](docs/F5_DEPLOYMENT.md)
 
@@ -145,7 +154,21 @@ El primer registro después de la cabecera es el 1. Los filtros conservan esa nu
 2. Escribe una pregunta de hasta 500 caracteres y pulsa **Ejecutar consulta**. Elegir un ejemplo solo rellena el campo.
 3. Revisa la explicación, la tabla, el gráfico si procede y **SQL generado**. El resultado se vincula a la pregunta enviada y al CSV activo. Cambiar de fuente o contenido borra la respuesta y el borrador de la pregunta. Al retirar el CSV activo se vuelve a la portada. Si se retira un archivo mientras se usa la demo, la demo sigue activa.
 
-Con la demo, «¿Qué campaña tiene mayor inversión?» devuelve **Brand - Search**, con **59.450,79 €**. El proveedor puede devolver una respuesta fuera de alcance. Las consultas rechazadas por la política SQL y los fallos del proveedor o del motor se comunican en la interfaz. [Consultas SQL de referencia](src/campaignlens/demo_queries.py)
+### Un ejemplo de consulta libre
+
+«¿Cuánto se invirtió en Social durante febrero de 2026?» En el [caso A13 de la evaluación del 11 de diciembre de 2026](docs/F4_RESULTS.md#desglose-de-los-20-casos), el modelo propuso esta consulta sobre el CSV sintético.
+
+```sql
+SELECT SUM(spend) AS total_spend
+FROM campaigns
+WHERE channel = 'Social'
+  AND date >= DATE '2026-02-01'
+  AND date < DATE '2026-03-01'
+```
+
+La interfaz muestra la propuesta del modelo. El [validador](src/campaignlens/sql_validator.py) usa SQLGlot para comprobar su estructura y regenerar la consulta con un límite de 1.000 filas de salida. [DuckDB](src/campaignlens/db.py) ejecuta esa versión en memoria. En este caso suma todas las filas que cumplen el filtro y devuelve un único valor, **4.032,45 €**.
+
+Puedes revisar la [respuesta archivada](docs/evidence/f4_live_2026-12-11.json) sin acceso a la instancia privada. Las [cinco consultas de la demo pública](src/campaignlens/demo_queries.py) usan SQL predefinido.
 
 ## Seguridad y privacidad
 
@@ -168,7 +191,7 @@ El benchmark F4 fijó **20 preguntas** sobre los 840 registros sintéticos. Eval
 | Tokens de entrada · salida | 15.811 · 1.057 |
 | Coste total estimado en esa ejecución | 0,042192 USD |
 
-El **100 %** se limita a estas 20 preguntas y al CSV congelado. La precisión general del modelo queda sin estimar. La ejecución auditada corresponde al commit [`367f1f8`](https://github.com/JaviHdezOlba/campaignlens-ai/commit/367f1f8b2393e8a0ccf512cd9d7d0966525df824). El informe contiene los SHA-256 del CSV normalizado a LF, el prompt y la evidencia. [Metodología](docs/F4_EVALUATION.md) · [Resultados, hashes y desglose de coste](docs/F4_RESULTS.md#identificación-de-la-ejecución) · [Evidencia JSON](docs/evidence/f4_live_2026-12-11.json)
+Los resultados corresponden a estas 20 preguntas y a un único CSV sintético. Tres preguntas analíticas ya figuraban en las instrucciones del modelo. La precisión ante preguntas y archivos nuevos sigue sin medirse. La ejecución auditada corresponde al commit [`367f1f8`](https://github.com/JaviHdezOlba/campaignlens-ai/commit/367f1f8b2393e8a0ccf512cd9d7d0966525df824). El informe contiene los SHA-256 del CSV normalizado a LF, el prompt y la evidencia. [Metodología](docs/F4_EVALUATION.md) · [Resultados, hashes y desglose de coste](docs/F4_RESULTS.md#identificación-de-la-ejecución) · [Evidencia JSON](docs/evidence/f4_live_2026-12-11.json)
 
 La [integración continua](https://github.com/JaviHdezOlba/campaignlens-ai/actions/workflows/ci.yml) ejecuta Ruff y Pytest con Python 3.12 y 3.13. El registro de Pytest muestra las pruebas superadas y la cobertura de sentencias y ramas de cada revisión. F4 mide por separado el acierto del modelo en las preguntas del protocolo.
 
@@ -180,11 +203,20 @@ python -m pytest -q -W error --cov=campaignlens --cov=app --cov-branch --cov-rep
 python -m campaignlens.benchmark
 ```
 
-Las [pruebas de casos límite](tests/test_workspace_edges.py) reproducen cambios de archivo, meses incompletos, importes extremos y cambios de composición. El último comando usa un proveedor simulado y guarda el informe en `benchmark-results/offline/`. El evaluador requiere Git y un clon con un commit identificable para registrar la procedencia del código. Una descarga ZIP carece de esos metadatos. [Instalación desde un clon](#instalación-y-ejecución-local) · [Validación histórica de F5A](docs/F5_DEPLOYMENT.md#7-validación-de-f5a)
+Si en Windows Pytest muestra `PermissionError` al crear archivos en `pytest-of-…`, usa la [alternativa de PowerShell con una carpeta temporal nueva](docs/F4_1_QUALITY_SECURITY.md#reproducción-local). Reserva esa carpeta solo para las pruebas, ya que Pytest puede vaciar la ruta indicada en `--basetemp`.
+
+Las [pruebas de casos límite](tests/test_workspace_edges.py) reproducen cambios de archivo, meses incompletos, importes extremos y cambios de composición. El comando `python -m campaignlens.benchmark` usa un proveedor simulado y guarda el informe en `benchmark-results/offline/`. El evaluador requiere Git y un clon con un commit identificable para registrar la procedencia del código. Una descarga ZIP carece de esos metadatos. [Instalación desde un clon](#instalación-y-ejecución-local) · [Validación histórica de F5A](docs/F5_DEPLOYMENT.md#7-validación-de-f5a)
 
 ## Despliegue público y privado
 
-Ambas instancias usan Streamlit Community Cloud, Python 3.12 y `app.py`. La demo pública sigue `main`. La privada sigue `deploy/evaluacion` y se actualiza al publicar cambios en esa rama. El manual explica cómo comprobar el acceso de usuarios invitados, actualizar cada rama, revisar secretos y verificar disponibilidad. [Manual de despliegue](docs/F5_DEPLOYMENT.md)
+Las dos instancias usan Streamlit Community Cloud, Python 3.12 y `app.py`. Se actualizan por separado y pueden ejecutar versiones distintas del [repositorio](https://github.com/JaviHdezOlba/campaignlens-ai).
+
+| Instancia | Rama | Acceso |
+|---|---|---|
+| [Demo pública](https://campaignlens-ai.streamlit.app/) | `main` | Acceso directo. Incluye las cinco consultas preparadas y tiene desactivada la consulta libre. |
+| [Instancia privada con IA](https://campaignlens-ai-evaluacion.streamlit.app/) | `deploy/evaluacion` | Streamlit gestiona las invitaciones. La clave de OpenAI se configura en el servidor. |
+
+La aplicación no requiere cuentas propias. El [manual de despliegue](docs/F5_DEPLOYMENT.md) explica cómo verificar los accesos, configurar los secretos y comprobar la disponibilidad.
 
 ## Limitaciones
 
