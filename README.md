@@ -1,6 +1,6 @@
 # CampaignLens AI
 
-**[Abrir la demo pública](https://campaignlens-ai.streamlit.app/)** · [Ver la presentación](https://docs.google.com/presentation/d/1Iyg63ufXyezJ-5AZeHfW7c8nBh9pFQ9j/edit?slide=id.p1#slide=id.p1) · [Instalar en local](#instalación-y-ejecución-local) · [Arquitectura](docs/ARCHITECTURE.md) · [Pruebas](#evaluación-reproducible)
+**[Abrir la demo pública](https://campaignlens-ai.streamlit.app/)** · [Ver el vídeo (18:59)](https://drive.google.com/file/d/197i4ivOfdOtbXUgirVd7auzMwD-aPmOt/view?usp=drive_link) · [Ver la presentación](https://docs.google.com/presentation/d/1Iyg63ufXyezJ-5AZeHfW7c8nBh9pFQ9j/edit?slide=id.p1#slide=id.p1) · [Instalar en local](#instalación-y-ejecución-local) · [Arquitectura](docs/ARCHITECTURE.md) · [Pruebas](#evaluación-reproducible)
 
 **¿Ha subido el coste por conversión o faltan días en el archivo?** Antes de ajustar el presupuesto, una agencia necesita saber si puede comparar dos semanas de actividad. CampaignLens AI convierte un CSV de campañas en un panel con 14 indicadores y un informe que conserva las cifras, las fórmulas y los avisos de cobertura.
 
